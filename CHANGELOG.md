@@ -9,6 +9,8 @@ change that bumps the version (docs/sdk/RELEASING.md).
 
 ## Unreleased
 
+- A `429` sending cap (`quota_exceeded`, which is also the account review's daily cap with `details[].code` `risk_throttled`, or `overage_cap_exceeded`) is returned at once instead of retried: it clears in hours, so a retry only repeated the answer after a wait. A request-rate `429` still retries.
+
 ## 0.6.0
 
 - Set one custom field on many contacts: `contacts->setField($body, $idempotencyKey)` (`key`, `value`, (exactly one of `contact_ids` or `emails`, up to 1,000, or `segment_id`; `only_empty` keeps the values contacts already have). It answers the job (202); follow it with `jobs->get($id)`. The SDK mints an idempotency key when you pass none, so a retry answers the same job. Needs `contacts:write` (a segment also `segments:read`).

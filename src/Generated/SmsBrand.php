@@ -58,8 +58,12 @@ final class SmsBrand
 
     /**
      * `incomplete` and `action_required` need the customer to act in the
-     * dashboard; `pending` is waiting on the carrier. One of: incomplete,
-     * ready, pending, action_required, verified, rejected, archived.
+     * dashboard. `pending` is waiting on someone else: carriers reviewing its
+     * 10DLC registration, or, on a new SMS account, Unitpost's SMS account
+     * review (usually within one business day; GET /usage `sms_review.access`
+     * reads `pending` then), after which it goes to carriers. One of:
+     * incomplete, ready, pending, action_required, verified, rejected,
+     * archived.
      * @var string
      */
     public readonly string $status;
@@ -91,8 +95,9 @@ final class SmsBrand
 
     /**
      * False once the brand is locked: carriers approved or are reviewing its
-     * 10DLC registration, or senders are registered with its details. Locked
-     * brands are corrected only when carriers ask.
+     * 10DLC registration, its registration is held for Unitpost's SMS account
+     * review, or senders are registered with its details. Locked brands are
+     * corrected only when carriers ask.
      * @var bool
      */
     public readonly bool $editable;

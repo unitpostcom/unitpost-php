@@ -47,6 +47,17 @@ final class HttpClient
      * @param mixed $body
      * @return Result<mixed>
      */
+    /**
+     * A 429 that is a sending cap, not a request rate: the plan's (`quota_exceeded`,
+     * `overage_cap_exceeded`) or the account review's daily cap (`quota_exceeded` with
+     * `details[].code` `risk_throttled`). Its window is hours away, so it is returned
+     * at once instead of retried.
+     */
+    private static function isCapRefusal(UnitpostError $err): bool
+    {
+        return $err->status === 429 && ($err->code === 'quota_exceeded' || $err->code === 'overage_cap_exceeded');
+    }
+
     public function request(string $method, string $path, ?array $query = null, mixed $body = null, ?string $idempotencyKey = null): Result
     {
         $retrySafe = $method === 'GET' || $idempotencyKey !== null;
@@ -54,7 +65,7 @@ final class HttpClient
         while (true) {
             [$result, $retryAfterMs] = $this->attempt($method, $path, $query, $body, $idempotencyKey);
             $err = $result->error;
-            $retryable = $err !== null && ($err->status === 0 || $err->status === 429 || ($err->status >= 500 && $err->status <= 599));
+            $retryable = $err !== null && ($err->status === 0 || $err->status === 429 || ($err->status >= 500 && $err->status <= 599)) && !self::isCapRefusal($err);
             if ($err === null || !$retryable || !$retrySafe || $attempt >= $this->maxRetries) {
                 return $result;
             }
