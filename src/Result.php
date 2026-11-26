@@ -17,15 +17,23 @@ final class UnitpostError
      * @var list<array{field?: string, code?: string, message?: string}>
      */
     public array $details;
+    /**
+     * The guide that explains the error and how to fix it (e.g. the
+     * rate-limits guide on a 429); null when the API sent none. A 429 sending
+     * cap also names which cap in `details[i]['code']`:
+     * `daily_quota_exceeded`, `monthly_quota_exceeded`, `risk_throttled`, ...
+     */
+    public ?string $docUrl;
 
     /** @param list<array{field?: string, code?: string, message?: string}> $details */
-    public function __construct(string $code, string $message, int $status, ?string $requestId, array $details = [])
+    public function __construct(string $code, string $message, int $status, ?string $requestId, array $details = [], ?string $docUrl = null)
     {
         $this->code = $code;
         $this->message = $message;
         $this->status = $status;
         $this->requestId = $requestId;
         $this->details = $details;
+        $this->docUrl = $docUrl;
     }
 }
 

@@ -176,6 +176,7 @@ final class HttpClient
                     $status,
                     $requestId,
                     is_array($err) && isset($err['details']) && is_array($err['details']) ? $err['details'] : [],
+                    is_array($err) && isset($err['doc_url']) && is_string($err['doc_url']) ? $err['doc_url'] : null,
                 )),
                 $retryAfter,
             ];

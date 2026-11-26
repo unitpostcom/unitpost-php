@@ -69,6 +69,44 @@ final class SdkTest extends TestCase
         $this->assertSame(422, $result->error->status);
     }
 
+    public function testErrorCarriesDocUrlAndDetails(): void
+    {
+        // A 429 sending cap names which cap in details[].code and links the
+        // guide that explains it.
+        $client = new Client([
+            'apiKey' => 'test_key',
+            'baseUrl' => 'https://api.test',
+            'handler' => fn () => [
+                'status' => 429,
+                'headers' => [],
+                'body' => json_encode(['error' => [
+                    'code' => 'quota_exceeded',
+                    'message' => 'Daily sending limit reached.',
+                    'details' => [['field' => '', 'code' => 'daily_quota_exceeded', 'message' => 'Daily sending limit reached.']],
+                    'doc_url' => 'https://www.unitpost.com/docs/rate-limits#rl-plan-caps',
+                ]]),
+            ],
+        ]);
+        $result = $client->email->send(['from' => 'x', 'to' => 'y']);
+        $this->assertSame('quota_exceeded', $result->error->code);
+        $this->assertSame('https://www.unitpost.com/docs/rate-limits#rl-plan-caps', $result->error->docUrl);
+        $this->assertSame('daily_quota_exceeded', $result->error->details[0]['code']);
+    }
+
+    public function testErrorWithoutDocUrlLeavesItNull(): void
+    {
+        $client = new Client([
+            'apiKey' => 'test_key',
+            'baseUrl' => 'https://api.test',
+            'handler' => fn () => [
+                'status' => 422,
+                'headers' => [],
+                'body' => json_encode(['error' => ['code' => 'validation_error', 'message' => 'bad from']]),
+            ],
+        ]);
+        $this->assertNull($client->email->send(['from' => 'x', 'to' => 'y'])->error->docUrl);
+    }
+
     public function testMaintenance503ReachesTheCaller(): void
     {
         // A planned maintenance window: the edge answers every request with this
