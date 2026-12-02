@@ -50,6 +50,8 @@ $acme = new Client(['apiKey' => $key->data['key']]); // the secret is in this an
 
 The workspace `Client` has none of these and never calls an `/organizations/` route; the organization client calls no workspace route. Same transport, retries and errors as `Client`.
 
+`$unitpost->automations` is automations (`atm_` ids) and their runs (`run_` ids): `list`, `listAll`, `create` (from a graph or a `blueprint`; takes an idempotency key), `get`, `update`, `delete`, `blueprints`, `catalog`, `validate`, `simulate` (a dry run, nothing sent), `publishPreview`, `publish` (takes an idempotency key), `pause`, `resume`, `unpublish`, `archive` (runs in progress canceled, deleted at `delete_after` unless unarchived), `unarchive`, `stats`; runs: `listRuns`, `listAllRuns`, `listRunsForContact`, `getRun`, `enroll` (takes an idempotency key), `previewEnrollment`, `cancelRun`, `cancelRuns`, `cancelRunsForContact`, `skipWait`, `retryRun`, `retryFailedRuns`. Writes that can send need `automations:publish`. `$unitpost->events->emit($body)` records a custom event for a contact (needs `events:emit`, which a Sending key created before automations launched doesn't have; takes an idempotency key) and starts the automations that listen for it; `listDefinitions()` lists the event names and payload keys seen.
+
 ## Idempotency
 
 `email->send`, `email->batch` and `sms->send` always carry an `Idempotency-Key`: the SDK mints one per call so its own automatic retries can never send twice. Pass your own key to dedupe across separate calls (for example a job retried after your process crashed): the API replays the first result for the same key for 24 hours instead of sending again.
@@ -80,6 +82,51 @@ foreach ($client->contacts->listAll(['limit' => 100]) as $contact) {
     echo $contact['email'], PHP_EOL;
 }
 ```
+
+## Start an automation from your app
+
+An automation is a journey (a trigger, then waits, branches and sends) that you build once. Your backend then starts it for each contact by emitting the event it listens for, and its runs show what happened to each one. Drafts, validation and dry runs never send; publishing makes it live. Emitting needs a key with `events:emit` (a Sending key created before automations launched doesn't have it: create a new one), and publishing needs `automations:publish`.
+
+```php
+$unitpost = new \Unitpost\Client(); // reads UNITPOST_API_KEY
+
+// 1. Build it once: a draft from a blueprint, checked, then published.
+$draft = $unitpost->automations->create([
+    'name' => 'Abandoned cart',
+    'blueprint' => 'abandoned-cart', // automations->blueprints() lists each one and its params
+    'blueprint_params' => [
+        'from' => 'Acme <hello@mail.acme.com>', // an address on a verified domain
+        'template_reminder' => 'tmpl_...', // the reminder's template
+    ],
+])->data;
+
+$check = $unitpost->automations->validate($draft['id'])->data;
+if (!$check['ok']) {
+    print_r($check['errors']); // each with code, node_id and path
+}
+
+$unitpost->automations->publish($draft['id']); // live: from now on it can send
+
+// 2. Your backend emits the event. Every live automation listening for it starts a run.
+$unitpost->events->emit([
+    'name' => 'cart.updated',
+    'email' => 'jane@example.com',
+    'data' => ['cart_url' => 'https://shop.acme.com/cart/42'],
+]);
+
+// 3. See the runs, and why one failed.
+foreach ($unitpost->automations->listRuns($draft['id'], ['status' => 'failed'])->data['data'] as $r) {
+    $run = $unitpost->automations->getRun($r['id'])->data;
+    foreach ($run['steps'] as $step) {
+        if ($step['error']) {
+            echo "{$run['id']} {$step['node_id']}: {$step['error']}\n";
+        }
+    }
+    // Once the cause is fixed: $unitpost->automations->retryRun($run['id']);
+}
+```
+
+The CLI does the same: `unitpost automations create --body @automation.json`, `unitpost automations validate <id>`, `unitpost automations publish <id>`, `unitpost events emit --name cart.updated --email jane@example.com`, `unitpost automations list-runs <id> --status failed` and `unitpost automations get-run <run_id>`.
 
 ## Receive a text and answer it
 

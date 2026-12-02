@@ -38,6 +38,14 @@ final class Client
     public Suppressions $suppressions;
     public Jobs $jobs;
     public Usage $usage;
+    /**
+     * Automations: journeys and their runs. Reads need
+     * `automations:read`, drafts `automations:write`, and everything that can
+     * send (publish, resume, enroll, retries) `automations:publish`.
+     */
+    public Automations $automations;
+    /** Custom events: `emit()` (needs `events:emit`) and `listDefinitions()`. */
+    public Events $events;
     /** Monthly spend caps (`get`, `update`); `update` needs `spend_caps:write`, on no key preset. */
     public SpendCaps $spendCaps;
 
@@ -61,6 +69,8 @@ final class Client
         $this->suppressions = new Suppressions($http);
         $this->jobs = new Jobs($http);
         $this->usage = new Usage($http);
+        $this->automations = new Automations($http);
+        $this->events = new Events($http);
         $this->spendCaps = new SpendCaps($http);
     }
 }

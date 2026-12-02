@@ -2651,6 +2651,368 @@ final class SpendCaps extends Resource
     }
 }
 
+/**
+ * Automations: event-driven journeys (`atm_…`) and their runs
+ * (`run_…`). Build the graph as a draft (`create`, `update`), check it
+ * (`validate`, `simulate`), then `publish` it; every write that can send
+ * (publish, resume, unpublish, enroll, retries, skip-wait) needs
+ * `automations:publish`, reads `automations:read`, drafts
+ * `automations:write`.
+ */
+final class Automations extends Resource
+{
+    /**
+     * Your automations, newest first, cursor-paginated.
+     * `['archived' => true]` lists archived automations instead of the
+     * current ones; a boolean `archived` is sent as `true` / `false`.
+     *
+     * @param array<string, mixed> $params `limit`, `after`, `before`, `archived`.
+     */
+    public function list(array $params = []): Result
+    {
+        return $this->http->request("GET", "/automations", self::boolParam($params, 'archived'));
+    }
+
+    /**
+     * Iterate every automation across pages (lazily, as a Generator), with
+     * the same filters as `list`.
+     *
+     * @param array<string, mixed> $params
+     * @return \Generator<int, array<string, mixed>>
+     */
+    public function listAll(array $params = []): \Generator
+    {
+        return $this->paginate("/automations", self::boolParam($params, 'archived'));
+    }
+
+    /**
+     * Create a draft (201) from a `definition` graph, or from a `blueprint`
+     * with its `blueprint_params`. Nothing runs until `publish`. Pass
+     * $idempotencyKey so a retry creates one automation; omitted, the SDK
+     * mints one.
+     *
+     * @param array<string, mixed> $body `name`, `description`, and a `definition` (with an optional `policy`) or a `blueprint` (with its `blueprint_params`).
+     */
+    public function create(array $body, ?string $idempotencyKey = null): Result
+    {
+        return $this->http->request("POST", "/automations", null, $body, $idempotencyKey ?? bin2hex(random_bytes(16)));
+    }
+
+    /** One automation with its draft and published graphs, policy and `heads_up`. */
+    public function get(string $id): Result
+    {
+        return $this->http->request("GET", "/automations/" . enc($id));
+    }
+
+    /**
+     * Change the draft: a `definition` or `policy` replaces the stored one
+     * wholesale.
+     *
+     * @param array<string, mixed> $body `name`, `description`, `definition`, `policy`.
+     */
+    public function update(string $id, array $body): Result
+    {
+        return $this->http->request("PATCH", "/automations/" . enc($id), null, $body);
+    }
+
+    /** Delete an automation for good. An archived one goes with whatever it still runs; any other is refused (`409`) while runs are in progress. */
+    public function delete(string $id): Result
+    {
+        return $this->http->request("DELETE", "/automations/" . enc($id));
+    }
+
+    /** Ready-made journeys (welcome series, abandoned cart, …) and the params each needs. */
+    public function blueprints(): Result
+    {
+        return $this->http->request("GET", "/automations/blueprints");
+    }
+
+    /**
+     * The block catalog: every trigger and step with its config schema, or,
+     * with `automation_id` and `node_id`, the data paths one block of that
+     * automation can read. `section` (`all`, `blocks` or `paths`) narrows it.
+     *
+     * @param array<string, mixed> $params `automation_id`, `node_id`, `section`.
+     */
+    public function catalog(array $params = []): Result
+    {
+        return $this->http->request("GET", "/automations/catalog", $params);
+    }
+
+    /**
+     * Check the draft, or a proposed `definition` / `policy` (nothing is
+     * saved): `errors`, `warnings` and the `readiness` checklist.
+     *
+     * @param array<string, mixed> $body Optional `definition`, `policy`.
+     */
+    public function validate(string $id, array $body = []): Result
+    {
+        // `(object)` so the default is sent as `{}`, not `[]`.
+        return $this->http->request("POST", "/automations/" . enc($id) . "/validate", null, (object) $body);
+    }
+
+    /**
+     * What publishing the draft would change: removed blocks, runs parked on
+     * them, stale sends. `['backfill' => true]` also counts who a backfill
+     * would start (a segment or topic trigger); a boolean is sent as `true` /
+     * `false`.
+     *
+     * @param array<string, mixed> $params `backfill`.
+     */
+    public function publishPreview(string $id, array $params = []): Result
+    {
+        return $this->http->request("GET", "/automations/" . enc($id) . "/publish", self::boolParam($params, 'backfill'));
+    }
+
+    /**
+     * Publish the draft as the live version: it starts running for new
+     * events and can send. Pass $idempotencyKey to make a
+     * retry safe; omitted, the SDK mints one.
+     *
+     * @param array<string, mixed> $body Optional `changelog`, `removed_blocks` (`move_to_next` or `end`), `send_stale`.
+     */
+    public function publish(string $id, array $body = [], ?string $idempotencyKey = null): Result
+    {
+        // `(object)` so the default is sent as `{}`, not `[]`.
+        return $this->http->request("POST", "/automations/" . enc($id) . "/publish", null, (object) $body, $idempotencyKey ?? bin2hex(random_bytes(16)));
+    }
+
+    /** Stop new runs and freeze runs in progress at their next step (a run on a wait is held when its wait ends); a message held more than 7 days is not sent on resume unless send_stale is true. */
+    public function pause(string $id): Result
+    {
+        return $this->http->request("POST", "/automations/" . enc($id) . "/pause");
+    }
+
+    /**
+     * Resume a paused automation; `runs` says how many held runs continue and
+     * how many expired.
+     *
+     * @param array<string, mixed> $body Optional `send_stale` (also send held messages older than 7 days).
+     */
+    public function resume(string $id, array $body = []): Result
+    {
+        // `(object)` so the default is sent as `{}`, not `[]`.
+        return $this->http->request("POST", "/automations/" . enc($id) . "/resume", null, (object) $body);
+    }
+
+    /**
+     * Back to draft: a live automation's runs in progress finish; a paused
+     * one's held runs end unless `held_runs` is "release" (refused while the
+     * pause's cause holds). `runs` counts what happened.
+     */
+    public function unpublish(string $id, array $body = []): Result
+    {
+        // `(object)` so the default is sent as `{}`, not `[]`.
+        return $this->http->request("POST", "/automations/" . enc($id) . "/unpublish", null, (object) $body);
+    }
+
+    /** Switch it off and keep it restorable: runs in progress are canceled, it turns read-only, and it is deleted for good at `delete_after` unless unarchived. */
+    public function archive(string $id): Result
+    {
+        return $this->http->request("POST", "/automations/" . enc($id) . "/archive");
+    }
+
+    /** Restore an archived automation, switched off: `paused` if it was published, else `draft`. */
+    public function unarchive(string $id): Result
+    {
+        return $this->http->request("POST", "/automations/" . enc($id) . "/unarchive");
+    }
+
+    /**
+     * Dry run for one contact (real or made up): which messages they'd get,
+     * when, and which branches. Nothing is sent.
+     *
+     * @param array<string, mixed> $body A real contact's `email` or `contact_id`, or a made-up `contact` (with `phone`, `sms_consent`); optional `event_data`, `version` (`draft` or `live`).
+     */
+    public function simulate(string $id, array $body): Result
+    {
+        // `(object)` so an empty body is sent as `{}`, not `[]`.
+        return $this->http->request("POST", "/automations/" . enc($id) . "/simulate", null, (object) $body);
+    }
+
+    /**
+     * One automation's runs, newest first, cursor-paginated by run id:
+     * `after` is the last run's `id` (the next, older page), `before` the
+     * first run's (the previous, newer page). `status` is a run status, or
+     * `live` (active + waiting) / `problems` (failed + canceled);
+     * `contact_id` (`con_…`) keeps one contact's runs; `block` (a block id)
+     * the runs at that block now or that failed at it; `backfill` (a
+     * `job_…` id) the runs one backfill started.
+     *
+     * @param array<string, mixed> $params `status`, `contact_id`, `block`, `backfill`, `limit`, `after`, `before`.
+     */
+    public function listRuns(string $id, array $params = []): Result
+    {
+        return $this->http->request("GET", "/automations/" . enc($id) . "/runs", $params);
+    }
+
+    /**
+     * Iterate every run of one automation (lazily, as a Generator), with the
+     * same filters as `listRuns`.
+     *
+     * @param array<string, mixed> $params
+     * @return \Generator<int, array<string, mixed>>
+     */
+    public function listAllRuns(string $id, array $params = []): \Generator
+    {
+        return $this->paginate("/automations/" . enc($id) . "/runs", $params);
+    }
+
+    /**
+     * One contact's runs (`con_…` id or email) across every automation: the
+     * ones in progress first, with the block each is at, then the latest
+     * finished ones, each with its automation's name. Also needs
+     * `contacts:read`.
+     */
+    public function listRunsForContact(string $contactIdOrEmail): Result
+    {
+        return $this->http->request("GET", "/contacts/" . enc($contactIdOrEmail) . "/automation-runs");
+    }
+
+    /**
+     * How the automation is running: runs by status over the last `days`
+     * (1–90, default 7) and over its lifetime, the goal rate, and per block
+     * of the live version the runs that entered, succeeded, failed and wait
+     * there now. Counts only: filter `listRuns` by `status` or `block` for
+     * the runs.
+     *
+     * @param array<string, mixed> $params `days`.
+     */
+    public function stats(string $id, array $params = []): Result
+    {
+        return $this->http->request("GET", "/automations/" . enc($id) . "/stats", $params);
+    }
+
+    /**
+     * Start one run of a manual-trigger automation for one contact
+     * (`contact_id` or `email`), 202: the policy may still decline it. It
+     * can send. Retries with the same `idempotency_key` enroll once: the
+     * body's key wins, then $idempotencyKey; with neither, the SDK mints one.
+     *
+     * @param array<string, mixed> $body `contact_id` or `email`; optional `idempotency_key`.
+     */
+    public function enroll(string $id, array $body, ?string $idempotencyKey = null): Result
+    {
+        $body['idempotency_key'] = $body['idempotency_key'] ?? $idempotencyKey ?? bin2hex(random_bytes(16));
+        return $this->http->request("POST", "/automations/" . enc($id) . "/runs", null, $body);
+    }
+
+    /**
+     * Would enrolling this contact start a run now, and if not, which check
+     * stops it. Nothing changes.
+     *
+     * @param array<string, mixed> $body `contact_id` or `email`.
+     */
+    public function previewEnrollment(string $id, array $body): Result
+    {
+        return $this->http->request("POST", "/automations/" . enc($id) . "/runs/preview", null, $body);
+    }
+
+    /** One run: its step timeline, where it waits, the trigger it started from and the pinned graph. */
+    public function getRun(string $runId): Result
+    {
+        return $this->http->request("GET", "/automations/runs/" . enc($runId));
+    }
+
+    /** Stop one live run (`409` when it already ended). */
+    public function cancelRun(string $runId): Result
+    {
+        return $this->http->request("POST", "/automations/runs/" . enc($runId) . "/cancel");
+    }
+
+    /** End the wait a run is parked on: a Wait continues and a Wait for event takes its Timeout path, on the engine's next tick. */
+    public function skipWait(string $runId): Result
+    {
+        return $this->http->request("POST", "/automations/runs/" . enc($runId) . "/skip-wait");
+    }
+
+    /** Continue a failed run from the block that failed, on the live version. */
+    public function retryRun(string $runId): Result
+    {
+        return $this->http->request("POST", "/automations/runs/" . enc($runId) . "/retry");
+    }
+
+    /**
+     * Retry every run that failed at or after `since` (up to `limit`;
+     * `cursor` continues).
+     *
+     * @param array<string, mixed> $body `since` (ISO 8601); optional `limit` (default and max 200), `cursor` (the previous call's `next_cursor`).
+     */
+    public function retryFailedRuns(string $id, array $body): Result
+    {
+        return $this->http->request("POST", "/automations/" . enc($id) . "/runs/retry", null, $body);
+    }
+
+    /**
+     * Cancel the automation's live runs (all, or only `active` / `waiting`).
+     *
+     * @param array<string, mixed> $body Optional `status` (`live`, the default, `active` or `waiting`).
+     */
+    public function cancelRuns(string $id, array $body = []): Result
+    {
+        // `(object)` so the default is sent as `{}`, not `[]`.
+        return $this->http->request("POST", "/automations/" . enc($id) . "/runs/cancel", null, (object) $body);
+    }
+
+    /**
+     * Stop one contact's live runs (`con_…` id or email) in every automation,
+     * or only in `automation_ids`. The automations keep running for everyone
+     * else. Needs `automations:write`.
+     *
+     * @param array<string, mixed> $body
+     */
+    public function cancelRunsForContact(string $contactIdOrEmail, array $body = []): Result
+    {
+        return $this->http->request("POST", "/contacts/" . enc($contactIdOrEmail) . "/automation-runs/cancel", null, (object) $body);
+    }
+
+    /**
+     * $params with a boolean $key (`archived`, `backfill`) as `'true'` /
+     * `'false'` (`http_build_query` would send `1` / `0`).
+     *
+     * @param array<string, mixed> $params
+     * @return array<string, mixed>
+     */
+    private static function boolParam(array $params, string $key): array
+    {
+        if (is_bool($params[$key] ?? null)) {
+            $params[$key] = $params[$key] ? 'true' : 'false';
+        }
+        return $params;
+    }
+}
+
+/**
+ * Custom events (`POST /events`): what your backend tells Unitpost happened
+ * to a contact (`order.placed`). A published automation whose trigger names
+ * the event starts a run, so an emit can send. `events:emit` is the only
+ * capability it needs (safe to embed in a product backend).
+ */
+final class Events extends Resource
+{
+    /**
+     * Record one event (201) for a contact (`contact_id` or `email`).
+     * Retries with the same `idempotency_key` record it once: the body's key
+     * wins, then $idempotencyKey; with neither, the SDK mints one. An
+     * `email` that isn't a contact yet becomes one when a live automation
+     * that needs a contact starts from the event; pass
+     * `'create_contact' => false` to keep guests out.
+     *
+     * @param array<string, mixed> $body `name`, and `contact_id` or `email`; optional `data`, `idempotency_key`.
+     */
+    public function emit(array $body, ?string $idempotencyKey = null): Result
+    {
+        $body['idempotency_key'] = $body['idempotency_key'] ?? $idempotencyKey ?? bin2hex(random_bytes(16));
+        return $this->http->request("POST", "/events", null, $body);
+    }
+
+    /** The event names this workspace has emitted, with the payload keys seen. Needs `automations:read`. */
+    public function listDefinitions(): Result
+    {
+        return $this->http->request("GET", "/events/definitions");
+    }
+}
+
 final class Usage extends Resource
 {
     public function get(): Result
