@@ -968,7 +968,7 @@ final class Operations
             'httpMethod' => "GET",
             'path' => "/contacts",
             'pathParams' => [],
-            'queryParams' => ["limit", "after", "before", "q", "status", "phone", "segment_id", "segment_subscription"],
+            'queryParams' => ["limit", "after", "before", "q", "email", "status", "phone", "segment_id", "segment_subscription"],
             'hasBody' => false,
             'requestSchema' => null,
             'responseSchema' => null,

@@ -156,10 +156,8 @@ final class Sms extends Resource
     /**
      * List SMS messages (cursor-paginated, newest first). `q` searches the
      * message text (3 or more digits also match either number; at most 200
-     * characters) and `type` is `transactional` or `marketing`. A `q` or
-     * `type` value the list can't apply is ignored and named in the
-     * `Unitpost-Warning` response header; `Unitpost-Strict: true` refuses it
-     * instead.
+     * characters) and `type` is `transactional` or `marketing`. A filter value
+     * it can't apply is a `422` naming it, never dropped.
      *
      * @param array<string, mixed> $params `limit`, `after`, `before`, `direction`, `status`, `from`, `to`, `participant`, `contact_id`, `campaign_id`, `created_after`, `created_before`, `q`, `type`, `sender_id` (a number's `snum_…` id: its texts, both directions), `tag` (texts sent with that tag, `name:value`; several comma-separated, e.g. `customer:acme,flow:reminders`, must all match; received texts have none).
      */
@@ -997,14 +995,13 @@ final class Email extends Resource
 
     /**
      * List sent and scheduled emails (cursor-paginated, newest first). `q` is
-     * an exact recipient address, or part of the subject or the sender (at
-     * most 200 characters); `source` is `api`, `smtp`, `test`, `batch`,
-     * `campaign` or `reply`; `outcome` is `delivered`, `opened`, `clicked`,
+     * an exact recipient address, or part of the subject or the sender (at most
+     * 200 characters); `source` is `api`, `smtp`, `test`, `batch`, `campaign`
+     * or `reply`; `outcome` is `delivered`, `opened`, `clicked`,
      * `unsubscribed`, `bounced`, `complained`, `failed` or `pending` (with
-     * `campaign_id`: who opened or clicked that campaign). A `q`, `source` or
-     * `outcome` value the list can't apply is ignored and named in the
-     * `Unitpost-Warning` response header; `Unitpost-Strict: true` refuses it
-     * instead.
+     * `campaign_id`: who opened or clicked that campaign). A filter value it
+     * can't apply is a `422` naming it, never dropped, and a `campaign_id`,
+     * `batch_id` or `contact_id` not in the workspace is a `404`.
      *
      * @param array<string, mixed> $params `limit`, `after`, `before`, `status`, `to`, `contact_id`, `campaign_id`, `batch_id`, `created_after`, `created_before`, `q`, `source`, `outcome`.
      */
@@ -1070,12 +1067,12 @@ final class Email extends Resource
 
     /**
      * Deliverability/engagement aggregates over a rolling window (`days`:
-     * 1–365, defaults to 30 server-side) or a period: `from` and `to`, ISO
-     * 8601 with `Z` or an offset. Add `grain` (`5m`, `1h` or `1d`, with
-     * `from`/`to`) and `tz` (an IANA zone) for `series`, the send volume per
-     * bucket. `domain_id` (`dom_…`) counts one sending domain. A value the
-     * API can't apply is ignored and named in the `Unitpost-Warning`
-     * response header; `Unitpost-Strict: true` refuses it instead.
+     * 1–365, defaults to 30 server-side) or a period: `from` and `to`, ISO 8601
+     * with `Z` or an offset. Add `grain` (`5m`, `1h` or `1d`, with `from`/`to`)
+     * and `tz` (an IANA zone) for `series`, the send volume per bucket.
+     * `domain_id` (`dom_…`) counts one sending domain. A value it can't apply,
+     * or a period that doesn't add up, is a `422` naming it, and a `domain_id`
+     * not in the workspace is a `404`.
      *
      * @param array<string, mixed> $params `days`, `from`, `to`, `grain`, `tz`, `domain_id`.
      */
@@ -2180,10 +2177,8 @@ final class Webhooks extends Resource
      * The endpoint's delivery log, newest first (cursor-paginated). Narrow it
      * with `status` (one or more of `pending`, `queued`, `retrying`,
      * `succeeded`, `failed`, `exhausted`, comma-separated, e.g.
-     * `'failed,exhausted'`) and `event_type` (e.g. `'email.bounced'`). The
-     * log ignored them before, so a value it can't apply is ignored and named
-     * in the `Unitpost-Warning` response header; `Unitpost-Strict: true`
-     * refuses it instead.
+     * `'failed,exhausted'`) and `event_type` (e.g. `'email.bounced'`). A filter
+     * value it can't apply is a `422` naming it, never dropped.
      *
      * @param array<string, mixed> $params `limit`, `after`, `before`, `status`, `event_type`.
      */
@@ -2325,10 +2320,8 @@ final class Suppressions extends Resource
      * Narrow it with `q` (part of the address, at most 200 characters),
      * `reason` (`bounce`, `complaint`, `unsubscribe`, `manual`, `import` or
      * `api`) and `created_after` / `created_before` (ISO 8601 with `Z` or an
-     * offset). `scope` is deprecated and ignored. The list ignored these
-     * filters before, so a value it can't apply is ignored and named in the
-     * `Unitpost-Warning` response header; `Unitpost-Strict: true` refuses it
-     * instead.
+     * offset). `scope` is deprecated and ignored. A filter value it can't apply
+     * is a `422` naming it, never dropped.
      *
      * @param array<string, mixed> $params `limit`, `after`, `before`, `q`, `reason`, `created_after`, `created_before`.
      */
