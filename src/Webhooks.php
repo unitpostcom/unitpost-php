@@ -40,8 +40,13 @@ function verifyWebhook(string $payload, string $secret, array $headers, int $tol
 
     $matched = false;
     foreach (preg_split('/\s+/', $signature) ?: [] as $part) {
+        // Each entry is "<version>,<signature>". Only versions this SDK knows
+        // are checked; an unknown one (a scheme added later) is skipped.
         $bits = explode(',', $part, 2);
-        $sig = $bits[1] ?? '';
+        if (count($bits) !== 2 || $bits[0] !== 'v1') {
+            continue;
+        }
+        $sig = $bits[1];
         if ($sig !== '' && hash_equals($expected, $sig)) {
             $matched = true;
             break;

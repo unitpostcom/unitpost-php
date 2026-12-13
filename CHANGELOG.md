@@ -9,6 +9,14 @@ change that bumps the version (docs/sdk/RELEASING.md).
 
 ## Unreleased
 
+## 0.9.0
+
+- Added: `$client->contacts->bulkDelete([...])` deletes up to 1,000 contacts in one call (`contact_ids` or `emails`), and `$client->suppressions->bulkDelete([...])` removes up to 100 suppressions (`suppression_ids` or `emails`). Each answers `deleted`, `not_found` and `failed`; one that isn't there is not an error, so a retry after a timeout is safe. See the API changelog for 2026-12-11.
+- Added: import a CSV file. `$client->contacts->createImportUpload([...])` answers the import with `upload` (where to POST the file, up to 256 MB), `startImport($id)` queues it once the file is uploaded, and `refreshImportUpload($id)` gives a new `upload` while it still waits for its file. An import has a `phase` while it runs. See the API changelog for 2026-12-09.
+- Added: an SMS number carries `transactional_only` (a Sender ID marketing never goes out over), and `sms_blocked` is a new SMS failure code. See the API changelog for 2026-12-10 and 2026-12-11.
+- Added: `contacts->listImports(['status' => ...])` lists only the imports in the given statuses (`pending`, `processing`, `completed`, `failed`, `canceled`, comma-separated; `pending,processing` is the ones still running). A contact import (JSON body or CSV upload) takes `custom_field_types` (`{ "score": "number" }`): each new key is created as a field of that type before any row is written, so values are stored typed.
+- Changed: webhook verification reads the version before the comma in each `svix-signature` entry and checks only `v1` (HMAC-SHA256) entries; an entry with any other version is skipped. Before, the version was ignored, so the `v1` HMAC under another version label verified. Unitpost signs with `v1` only, so deliveries verify as before, and a signature scheme added later can be sent next to `v1` without breaking this SDK.
+
 ## 0.8.0
 
 - `$client->contacts->list(['email' => ...])` and `listAll()`: the contact with exactly that address (case-insensitive), or an empty list. A value that isn't a whole address is a `422`.

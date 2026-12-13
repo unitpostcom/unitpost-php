@@ -130,6 +130,21 @@ final class SmsNumber
      */
     public readonly ?array $feedback;
 
+    /**
+     * True for a Sender ID registered under a regulator's transactional-only
+     * attestation (Belarus, Kazakhstan, Russia, Saudi Arabia, the UAE and
+     * other countries whose form asks for it). Marketing never goes out over
+     * it. `POST /sms`: named in `from`, or the only sender that reaches the
+     * recipient, it answers `422 use_case_mismatch`; otherwise another sender
+     * is used. A marketing campaign: pinned as `sender_id`, `422
+     * use_case_mismatch`; with automatic or pool routing it is left out of the
+     * route, so its recipients are skipped `out_of_reach` (or the send is
+     * refused `no_active_sender` / `pool_empty` when no other sender is left).
+     * False for every other number.
+     * @var ?bool
+     */
+    public readonly ?bool $transactionalOnly;
+
     public function __construct(
         string $object,
         string $id,
@@ -145,7 +160,8 @@ final class SmsNumber
         ?string $actionRequiredReason,
         ?SmsNumberSenderIdGroup $senderIdGroup,
         string $createdAt,
-        ?array $feedback = null
+        ?array $feedback = null,
+        ?bool $transactionalOnly = null
     ) {
         $this->object = $object;
         $this->id = $id;
@@ -162,6 +178,7 @@ final class SmsNumber
         $this->senderIdGroup = $senderIdGroup;
         $this->createdAt = $createdAt;
         $this->feedback = $feedback;
+        $this->transactionalOnly = $transactionalOnly;
     }
 
     /**
@@ -186,7 +203,8 @@ final class SmsNumber
             isset($data["action_required_reason"]) ? (string) $data["action_required_reason"] : null,
             isset($data["sender_id_group"]) ? SmsNumberSenderIdGroup::fromArray($data["sender_id_group"]) : null,
             (string) $data["created_at"],
-            array_map(static fn (array $x): SmsNumberFeedbackItem => SmsNumberFeedbackItem::fromArray($x), $data["feedback"] ?? [])
+            array_map(static fn (array $x): SmsNumberFeedbackItem => SmsNumberFeedbackItem::fromArray($x), $data["feedback"] ?? []),
+            isset($data["transactional_only"]) ? (bool) $data["transactional_only"] : null
         );
     }
 }

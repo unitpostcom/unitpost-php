@@ -132,8 +132,9 @@ final class Sms
      * `quota_exceeded`, `overage_cap_exceeded`, `subscription_inactive`,
      * `sms_not_in_plan` (the paid plan ended and its grace is over, or it is
      * 100% discounted); `unsupported_country`: SMS to the country was paused;
-     * workspace holds: `workspace_suspended`, `sms_brand_blocked`; the sender:
-     * `sender_not_active`, `sender_registration_incomplete`,
+     * workspace holds: `workspace_suspended`, `sms_brand_blocked`,
+     * `sms_blocked` (Unitpost paused the workspace's SMS while it reviews it);
+     * the sender: `sender_not_active`, `sender_registration_incomplete`,
      * `sender_action_required`, `sender_use_case_mismatch`;
      * `quiet_hours_unsatisfiable`: marketing that could not go out inside the
      * recipient's window; ours: `channel_unavailable`, `delivery_exhausted`;

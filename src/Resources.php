@@ -1179,6 +1179,24 @@ final class Contacts extends Resource
         return $this->http->request("POST", "/contacts/imports/" . enc($id) . "/retry");
     }
 
+    /** Import a CSV file, step 1 of 3: answers the import with `upload` (where to POST the file); then startImport. */
+    public function createImportUpload(array $body): Result
+    {
+        return $this->http->request("POST", "/contacts/imports/uploads", null, $body);
+    }
+
+    /** Queue an import whose file was uploaded (202); calling it twice is harmless. */
+    public function startImport(string $id): Result
+    {
+        return $this->http->request("POST", "/contacts/imports/" . enc($id) . "/start");
+    }
+
+    /** A fresh `upload` for an import still waiting for its file. */
+    public function refreshImportUpload(string $id): Result
+    {
+        return $this->http->request("POST", "/contacts/imports/" . enc($id) . "/upload");
+    }
+
     /** The contact's email addresses and phone numbers, with each one's status (one page, never `has_more`). */
     public function addresses(string $idOrEmail): Result
     {
@@ -1239,6 +1257,20 @@ final class Contacts extends Resource
     public function setField(array $body, ?string $idempotencyKey = null): Result
     {
         return $this->http->request("POST", "/contacts/set-field", null, $body, $idempotencyKey ?? bin2hex(random_bytes(16)));
+    }
+
+    /**
+     * Delete many contacts in one call, as the Contacts page's bulk delete
+     * does: exactly one of `['contact_ids' => [...]]` or `['emails' => [...]]`
+     * (up to 1,000). Each is deleted as `delete` deletes one. The answer lists
+     * `deleted` and `not_found` (not in this workspace, or already deleted),
+     * so a retry is safe; `failed` lists the ones still there, to send again.
+     *
+     * @param array<string, mixed> $body
+     */
+    public function bulkDelete(array $body): Result
+    {
+        return $this->http->request("POST", "/contacts/bulk-delete", null, $body);
     }
 }
 
@@ -1756,8 +1788,11 @@ final class Templates extends Resource
      * with no variables. It sends and stores nothing, so it takes no
      * idempotency key. `missing_variables` lists the variables left without a
      * value: they render as a literal `{{token}}`, and a real send would
-     * refuse them. Needs `templates:read`, and has its own per-workspace rate
-     * limit.
+     * refuse them. `outcome` says what a send with this data would do
+     * (`rendered`, `missing_data`, `skipped`, `render_error` or
+     * `render_timeout`), with `skip_reason`, `error` and `warnings`; every template
+     * takes JSON lists and objects in `variables`. Needs
+     * `templates:read`, and has its own per-workspace rate limit.
      *
      * @param array<string, mixed> $body Optional `variables`, `subject`, `contact_id`.
      */
@@ -2356,6 +2391,21 @@ final class Suppressions extends Resource
     public function delete(string $idOrEmail): Result
     {
         return $this->http->request("DELETE", "/suppressions/" . enc($idOrEmail));
+    }
+
+    /**
+     * Un-suppress many addresses in one call, as the Suppressions page's bulk
+     * remove does: exactly one of `['suppression_ids' => [...]]` or
+     * `['emails' => [...]]` (up to 100). Each is removed as `delete` removes
+     * one. The answer lists `deleted`, `not_found` (not on the list, or
+     * already removed) and `failed` (a spam complaint or a Unitpost-wide block
+     * stays), so a retry is safe.
+     *
+     * @param array<string, mixed> $body
+     */
+    public function bulkDelete(array $body): Result
+    {
+        return $this->http->request("POST", "/suppressions/bulk-delete", null, $body);
     }
 }
 

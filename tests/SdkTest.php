@@ -150,6 +150,20 @@ final class SdkTest extends TestCase
         $this->assertSame('email.delivered', $event['type']);
     }
 
+    public function testSignatureVersionDispatch(): void
+    {
+        $body = '{"type":"email.delivered","created_at":"2023-11-14T22:13:20.000Z","data":{"id":"em_golden_1"}}';
+        $headers = fn (string $sig) => [
+            'svix-id' => 'msg_2VeXh1EN7xExAmAmQ8gxxYz',
+            'svix-timestamp' => '1700000000',
+            'svix-signature' => $sig,
+        ];
+        $event = verifyWebhook($body, self::SECRET, $headers('v2,AAAA v1,0+/GSmvt3iOjDLxc/D/1BZ4Da3gbNR4VyGP0fGMmE3I='), 10_000_000_000);
+        $this->assertSame('email.delivered', $event['type']);
+        $this->expectException(WebhookVerificationError::class);
+        verifyWebhook($body, self::SECRET, $headers('v2,0+/GSmvt3iOjDLxc/D/1BZ4Da3gbNR4VyGP0fGMmE3I='), 10_000_000_000);
+    }
+
     public function testClientWebhooksVerifyAlias(): void
     {
         $body = '{"type":"contact.created"}';

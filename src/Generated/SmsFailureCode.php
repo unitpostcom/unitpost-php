@@ -23,6 +23,7 @@ final class SmsFailureCode
     public const UNSUPPORTED_COUNTRY = "unsupported_country";
     public const WORKSPACE_SUSPENDED = "workspace_suspended";
     public const SMS_BRAND_BLOCKED = "sms_brand_blocked";
+    public const SMS_BLOCKED = "sms_blocked";
     public const SENDER_NOT_ACTIVE = "sender_not_active";
     public const SENDER_REGISTRATION_INCOMPLETE = "sender_registration_incomplete";
     public const SENDER_ACTION_REQUIRED = "sender_action_required";
@@ -35,5 +36,5 @@ final class SmsFailureCode
     public const SUSPECTED_PUMPING = "suspected_pumping";
 
     /** @var list<string> */
-    public const ALL = [self::QUOTA_EXCEEDED, self::OVERAGE_CAP_EXCEEDED, self::SUBSCRIPTION_INACTIVE, self::SMS_NOT_IN_PLAN, self::UNSUPPORTED_COUNTRY, self::WORKSPACE_SUSPENDED, self::SMS_BRAND_BLOCKED, self::SENDER_NOT_ACTIVE, self::SENDER_REGISTRATION_INCOMPLETE, self::SENDER_ACTION_REQUIRED, self::SENDER_USE_CASE_MISMATCH, self::QUIET_HOURS_UNSATISFIABLE, self::CHANNEL_UNAVAILABLE, self::DELIVERY_EXHAUSTED, self::PROVIDER_REJECTED, self::CARRIER_UNDELIVERED, self::SUSPECTED_PUMPING];
+    public const ALL = [self::QUOTA_EXCEEDED, self::OVERAGE_CAP_EXCEEDED, self::SUBSCRIPTION_INACTIVE, self::SMS_NOT_IN_PLAN, self::UNSUPPORTED_COUNTRY, self::WORKSPACE_SUSPENDED, self::SMS_BRAND_BLOCKED, self::SMS_BLOCKED, self::SENDER_NOT_ACTIVE, self::SENDER_REGISTRATION_INCOMPLETE, self::SENDER_ACTION_REQUIRED, self::SENDER_USE_CASE_MISMATCH, self::QUIET_HOURS_UNSATISFIABLE, self::CHANNEL_UNAVAILABLE, self::DELIVERY_EXHAUSTED, self::PROVIDER_REJECTED, self::CARRIER_UNDELIVERED, self::SUSPECTED_PUMPING];
 }
