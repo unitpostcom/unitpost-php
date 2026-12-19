@@ -11,10 +11,19 @@ use Unitpost\Generated\Operations;
  */
 final class HttpClient
 {
-    public const SDK_VERSION = '0.9.0';
+    public const SDK_VERSION = '0.10.0';
     public const DEFAULT_BASE_URL = 'https://www.unitpost.com';
 
-    private string $apiKey;
+    /**
+     * Each client's key, held here and not in a property. var_dump, print_r,
+     * var_export, an (array) cast and Symfony VarDumper (Laravel's dd() and
+     * dump()) print every instance property, private ones included, and every
+     * resource holds this client, so `dd($client)` printed the key. Static
+     * properties are never printed with an instance.
+     *
+     * @var \WeakMap<self, string>|null
+     */
+    private static ?\WeakMap $keys = null;
     private string $baseUrl;
     private int $timeoutMs;
     private int $maxRetries;
@@ -24,7 +33,7 @@ final class HttpClient
     private $handler;
 
     /** @param array<string, mixed> $options */
-    public function __construct(array $options = [])
+    public function __construct(#[\SensitiveParameter] array $options = [])
     {
         $apiKey = $options['apiKey'] ?? getenv('UNITPOST_API_KEY') ?: '';
         if ($apiKey === '') {
@@ -32,7 +41,8 @@ final class HttpClient
                 'No API key provided. Pass apiKey or set UNITPOST_API_KEY. Create a key at https://www.unitpost.com → Settings → API keys.',
             );
         }
-        $this->apiKey = $apiKey;
+        self::$keys ??= new \WeakMap();
+        self::$keys[$this] = (string) $apiKey;
         $base = $options['baseUrl'] ?? getenv('UNITPOST_BASE_URL') ?: self::DEFAULT_BASE_URL;
         $this->baseUrl = rtrim((string) $base, '/');
         $this->timeoutMs = (int) ($options['timeout'] ?? 30_000);
@@ -95,7 +105,7 @@ final class HttpClient
         }
 
         $headers = [
-            'Authorization: Bearer ' . $this->apiKey,
+            'Authorization: Bearer ' . self::$keys[$this],
             'User-Agent: unitpost-php/' . self::SDK_VERSION,
             'Accept: application/json',
         ];

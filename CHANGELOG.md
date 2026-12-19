@@ -9,6 +9,18 @@ change that bumps the version (docs/sdk/RELEASING.md).
 
 ## Unreleased
 
+## 0.10.0
+
+- Fixed: `var_dump`, `print_r`, `var_export` and Laravel's `dd()`/`dump()` of a client no longer show the API key, and the constructors' options are marked `#[\SensitiveParameter]` so a stack trace leaves them out.
+- Changed: the API key is no longer a property of the client, so a cloned or unserialized client (`clone $client`, a client kept on a queued job) has no key and fails on its first request. Make the client where it runs, for example from the container, instead of copying it.
+- Added: connected stores: `$client->integrations->connections` (`list`, `listAll`, `create`, `get`, `update`, `delete`, `setSigningKey`, `setCredentials`, `test`, `listWebhooks`, `syncWebhooks`, `deleteData`, `restoreData`, `getCatalog`, `syncCatalog`, `reconcile`, `releaseHold`), `$client->integrations->deliveries` (`list`, `listAll`, `get`, `replay`, `replayAll`), `$client->integrations->imports` (`list`, `listAll`, `create`, `get`, `start`, `cancel`), `$client->attribution->settings` (`get`, `update`) and `$client->attribution->report->get`.
+- Added: contact tags. `$client->contactTags` (`list`, `listAll`, `create`, `get`, `update`, `delete`); one contact's tags with `$client->contacts->listTags` and `$client->contacts->updateTags` (`add`, `remove`); `$client->contacts->setTags` adds and removes tags on up to 1,000 contacts by id or email, or on a whole segment, as a job. The contacts list takes a `tag` filter, and creating a contact takes `tags`.
+- Added: `external_id`, your own id for a person, on contact create and update, and as a filter on the contacts list.
+- Added: shopping data from connected stores. `$client->contacts->listOrders` lists a contact's orders; `expand: "commerce"` on the contacts list and on a contact's read adds their shopping totals. `$client->products->search` and `$client->collections->search` find the ids a segment's purchase rule names.
+- Added: `$client->segments->listStarters` lists ready-made segments. Segment filters take new condition kinds: tag, purchase, shopping totals, engagement, most engaged, member of another segment, reachable, event counts and sums, and consent.
+- Added: `$client->events->emitBatch` records up to 500 events in one call (one item's problem refuses only that item). An event takes `value` and `currency`, so it can count as revenue.
+- Added: `$client->sms->readiness` says whether the workspace can text a country now, and what is missing. An SMS send and SMS campaigns take `brand_id` and `click_tracking`; email and SMS campaigns and domain updates take `link_tagging`. Webhooks can receive `sms.clicked`.
+
 ## 0.9.0
 
 - Added: `$client->contacts->bulkDelete([...])` deletes up to 1,000 contacts in one call (`contact_ids` or `emails`), and `$client->suppressions->bulkDelete([...])` removes up to 100 suppressions (`suppression_ids` or `emails`). Each answers `deleted`, `not_found` and `failed`; one that isn't there is not an error, so a retry after a timeout is safe. See the API changelog for 2026-12-11.

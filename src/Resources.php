@@ -382,6 +382,20 @@ final class Sms extends Resource
     }
 
     /**
+     * Whether the workspace can text a country right now, and what is missing
+     * if not: `can_send`, the sender routing would use and `blockers`,
+     * separately for transactional and marketing texts. Sends and charges
+     * nothing. Params: `country` (ISO 3166-1 alpha-2, required), `brand_id`
+     * (default: the workspace's default SMS brand).
+     *
+     * @param array<string, mixed> $params
+     */
+    public function readiness(array $params): Result
+    {
+        return $this->http->request("GET", "/sms/readiness", $params);
+    }
+
+    /**
      * SMS delivery stats over a rolling window (`days`: 1–365, default 30):
      * queued, sent, delivered, failed, suppressed, canceled, inbound and
      * segments billed, with delivery, failure and suppression rates. No opens
@@ -1135,9 +1149,10 @@ final class Contacts extends Resource
         return $this->http->request("POST", "/contacts", null, $body);
     }
 
-    public function get(string $idOrEmail): Result
+    /** Retrieve by contact id or email. `['expand' => 'commerce']` adds the contact's shopping totals (read-only). */
+    public function get(string $idOrEmail, array $params = []): Result
     {
-        return $this->http->request("GET", "/contacts/" . enc($idOrEmail));
+        return $this->http->request("GET", "/contacts/" . enc($idOrEmail), $params);
     }
 
     /** @param array<string, mixed> $body */
@@ -1224,6 +1239,17 @@ final class Contacts extends Resource
     }
 
     /**
+     * The contact's orders from its connected stores, newest first: lines,
+     * refunds, status, the placed fact (`placed_event_id`) and whether a
+     * message earned its revenue (`credit`). Read-only; `limit`, `after`,
+     * `before` page it.
+     */
+    public function listOrders(string $idOrEmail, array $params = []): Result
+    {
+        return $this->http->request("GET", "/contacts/" . enc($idOrEmail) . "/orders", $params);
+    }
+
+    /**
      * Export contacts to a CSV file (202), as the Contacts page's Export does:
      * every contact, or the ones the filters match (`q`, `status`, `phone`,
      * `segment_id`, `segment_subscription`, as on `list`). It runs as a
@@ -1271,6 +1297,441 @@ final class Contacts extends Resource
     public function bulkDelete(array $body): Result
     {
         return $this->http->request("POST", "/contacts/bulk-delete", null, $body);
+    }
+
+    /** The contact's tags, each with where it came from and when. */
+    public function listTags(string $idOrEmail): Result
+    {
+        return $this->http->request("GET", "/contacts/" . enc($idOrEmail) . "/tags");
+    }
+
+    /**
+     * Add and remove tags on one contact (`add`, `remove`: names or `tag_…`
+     * ids, up to 100 each; a new name creates the tag). Only a real change
+     * fires `contact.updated` and the Tag added trigger.
+     *
+     * @param array<string, mixed> $body
+     */
+    public function updateTags(string $idOrEmail, array $body): Result
+    {
+        return $this->http->request("PATCH", "/contacts/" . enc($idOrEmail) . "/tags", null, $body);
+    }
+
+    /**
+     * Add and remove tags on many contacts as a background job (202): `add` /
+     * `remove` and exactly one of `contact_ids`, `emails` or `segment_id`.
+     * Pass an idempotency key so a retry answers the same job; one is
+     * generated when you don't.
+     *
+     * @param array<string, mixed> $body
+     */
+    public function setTags(array $body, ?string $idempotencyKey = null): Result
+    {
+        return $this->http->request("POST", "/contacts/set-tags", null, $body, $idempotencyKey ?? bin2hex(random_bytes(16)));
+    }
+}
+
+final class ContactTags extends Resource
+{
+    /** @param array<string, mixed> $params */
+    public function list(array $params = []): Result
+    {
+        return $this->http->request("GET", "/contact-tags", $params);
+    }
+
+    /**
+     * Iterate every row of /contact-tags across pages (lazily, as a Generator).
+     *
+     * @param array<string, mixed> $params
+     * @return \Generator<int, array<string, mixed>>
+     */
+    public function listAll(array $params = []): \Generator
+    {
+        return $this->paginate("/contact-tags", $params);
+    }
+
+    /** @param array<string, mixed> $body */
+    public function create(array $body): Result
+    {
+        return $this->http->request("POST", "/contact-tags", null, $body);
+    }
+
+    /** One tag, with its holder count (`contact_count`). */
+    public function get(string $id): Result
+    {
+        return $this->http->request("GET", "/contact-tags/" . enc($id));
+    }
+
+    /** @param array<string, mixed> $body */
+    public function update(string $id, array $body): Result
+    {
+        return $this->http->request("PATCH", "/contact-tags/" . enc($id), null, $body);
+    }
+
+    /** null (204) when deleted at once; a job (202) over 5,000 holders; 409 while in use. */
+    public function delete(string $id): Result
+    {
+        return $this->http->request("DELETE", "/contact-tags/" . enc($id));
+    }
+}
+
+/** Connected stores (`/integrations/connections`). */
+final class IntegrationConnections extends Resource
+{
+    /**
+     * The workspace's connected stores (cursor-paginated).
+     *
+     * @param array<string, mixed> $params
+     */
+    public function list(array $params = []): Result
+    {
+        return $this->http->request("GET", "/integrations/connections", $params);
+    }
+
+    /**
+     * @param array<string, mixed> $params
+     * @return \Generator<int, array<string, mixed>>
+     */
+    public function listAll(array $params = []): \Generator
+    {
+        return $this->paginate("/integrations/connections", $params);
+    }
+
+    /**
+     * Connect a store.
+     *
+     * @param array<string, mixed> $body
+     */
+    public function create(array $body): Result
+    {
+        return $this->http->request("POST", "/integrations/connections", null, $body);
+    }
+
+    /**
+     * One connection, with its setup state.
+     */
+    public function get(string $id): Result
+    {
+        return $this->http->request("GET", "/integrations/connections/" . enc($id));
+    }
+
+    /**
+     * Rename a connection or change its settings.
+     *
+     * @param array<string, mixed> $body
+     */
+    public function update(string $id, array $body): Result
+    {
+        return $this->http->request("PATCH", "/integrations/connections/" . enc($id), null, $body);
+    }
+
+    /**
+     * Disconnect a store; its data stays until you delete it.
+     */
+    public function delete(string $id): Result
+    {
+        return $this->http->request("DELETE", "/integrations/connections/" . enc($id));
+    }
+
+    /**
+     * Set the key the store signs its webhooks with.
+     *
+     * @param array<string, mixed> $body
+     */
+    public function setSigningKey(string $id, array $body): Result
+    {
+        return $this->http->request("PUT", "/integrations/connections/" . enc($id) . "/signing-key", null, $body);
+    }
+
+    /**
+     * Check the connection against the store now.
+     */
+    public function test(string $id): Result
+    {
+        return $this->http->request("POST", "/integrations/connections/" . enc($id) . "/test");
+    }
+
+    /**
+     * Set the store's API credentials (the shop domain and a custom app's client ID and secret).
+     *
+     * @param array<string, mixed> $body
+     */
+    public function setCredentials(string $id, array $body): Result
+    {
+        return $this->http->request("PUT", "/integrations/connections/" . enc($id) . "/credentials", null, $body);
+    }
+
+    /**
+     * The webhooks the store has for this connection.
+     */
+    public function listWebhooks(string $id): Result
+    {
+        return $this->http->request("GET", "/integrations/connections/" . enc($id) . "/webhooks");
+    }
+
+    /**
+     * Shopify's order count and total per month against Unitpost's.
+     */
+    public function reconcile(string $id): Result
+    {
+        return $this->http->request("GET", "/integrations/connections/" . enc($id) . "/reconcile");
+    }
+
+    /**
+     * Create the store's missing webhooks and fix the wrong ones.
+     */
+    public function syncWebhooks(string $id): Result
+    {
+        return $this->http->request("POST", "/integrations/connections/" . enc($id) . "/webhooks/sync");
+    }
+
+    /**
+     * What the product index holds for this store: product, collection and
+     * variant counts, when it was last read, and whether the store granted
+     * access to its products.
+     */
+    public function getCatalog(string $id): Result
+    {
+        return $this->http->request("GET", "/integrations/connections/" . enc($id) . "/catalog");
+    }
+
+    /**
+     * Read the store's whole catalog again, in the background (202, the
+     * catalog with `status: syncing`). A read already going is left alone.
+     */
+    public function syncCatalog(string $id): Result
+    {
+        return $this->http->request("POST", "/integrations/connections/" . enc($id) . "/catalog/sync");
+    }
+
+    /**
+     * Schedule the erase of the store's data in Unitpost (202). Needs integrations:manage and contacts:write.
+     */
+    public function deleteData(string $id): Result
+    {
+        return $this->http->request("POST", "/integrations/connections/" . enc($id) . "/data/delete");
+    }
+
+    /**
+     * Undo a scheduled erase before it runs.
+     */
+    public function restoreData(string $id): Result
+    {
+        return $this->http->request("POST", "/integrations/connections/" . enc($id) . "/data/restore");
+    }
+
+    /**
+     * Start a held mass change's automations, or keep it quiet (`decision`: `start` or `keep_quiet`).
+     */
+    public function releaseHold(string $id, string $holdId, array $body): Result
+    {
+        return $this->http->request("POST", "/integrations/connections/" . enc($id) . "/holds/" . enc($holdId) . "/release", null, (object) $body);
+    }
+}
+
+/** A connection's webhook deliveries. */
+final class IntegrationDeliveries extends Resource
+{
+    /**
+     * The store's webhook deliveries, newest first (cursor-paginated; filter with status).
+     *
+     * @param array<string, mixed> $params
+     */
+    public function list(string $id, array $params = []): Result
+    {
+        return $this->http->request("GET", "/integrations/connections/" . enc($id) . "/deliveries", $params);
+    }
+
+    /**
+     * @param array<string, mixed> $params
+     * @return \Generator<int, array<string, mixed>>
+     */
+    public function listAll(string $id, array $params = []): \Generator
+    {
+        return $this->paginate("/integrations/connections/" . enc($id) . "/deliveries", $params);
+    }
+
+    /**
+     * One delivery, with what it did.
+     */
+    public function get(string $id, string $deliveryId): Result
+    {
+        return $this->http->request("GET", "/integrations/connections/" . enc($id) . "/deliveries/" . enc($deliveryId));
+    }
+
+    /**
+     * Process one delivery again.
+     */
+    public function replay(string $id, string $deliveryId): Result
+    {
+        return $this->http->request("POST", "/integrations/connections/" . enc($id) . "/deliveries/" . enc($deliveryId) . "/replay");
+    }
+
+    /**
+     * Process the failed deliveries again.
+     */
+    public function replayAll(string $id): Result
+    {
+        return $this->http->request("POST", "/integrations/connections/" . enc($id) . "/deliveries/replay");
+    }
+}
+
+/** A connection's imports (order history, customers). */
+final class IntegrationImports extends Resource
+{
+    /**
+     * The store's imports, newest first (cursor-paginated).
+     *
+     * @param array<string, mixed> $params
+     */
+    public function list(string $id, array $params = []): Result
+    {
+        return $this->http->request("GET", "/integrations/connections/" . enc($id) . "/imports", $params);
+    }
+
+    /**
+     * @param array<string, mixed> $params
+     * @return \Generator<int, array<string, mixed>>
+     */
+    public function listAll(string $id, array $params = []): \Generator
+    {
+        return $this->paginate("/integrations/connections/" . enc($id) . "/imports", $params);
+    }
+
+    /**
+     * Start an import from the store (202).
+     *
+     * @param array<string, mixed> $body
+     */
+    public function create(string $id, array $body): Result
+    {
+        return $this->http->request("POST", "/integrations/connections/" . enc($id) . "/imports", null, $body);
+    }
+
+    /**
+     * One import, with its progress.
+     */
+    public function get(string $id, string $importId): Result
+    {
+        return $this->http->request("GET", "/integrations/connections/" . enc($id) . "/imports/" . enc($importId));
+    }
+
+    /**
+     * Start an import that waits for a confirm.
+     *
+     * @param array<string, mixed> $body
+     */
+    public function start(string $id, string $importId, array $body = []): Result
+    {
+        return $this->http->request("POST", "/integrations/connections/" . enc($id) . "/imports/" . enc($importId) . "/start", null, (object) $body);
+    }
+
+    /**
+     * Stop an import; what it imported stays.
+     */
+    public function cancel(string $id, string $importId): Result
+    {
+        return $this->http->request("POST", "/integrations/connections/" . enc($id) . "/imports/" . enc($importId) . "/cancel");
+    }
+}
+
+/** Attribution settings (`/attribution/settings`). */
+final class AttributionSettingsResource extends Resource
+{
+    /**
+     * The workspace's attribution settings (windows, reporting currency).
+     */
+    public function get(): Result
+    {
+        return $this->http->request("GET", "/attribution/settings");
+    }
+
+    /**
+     * Change the attribution settings.
+     *
+     * @param array<string, mixed> $body
+     */
+    public function update(array $body): Result
+    {
+        return $this->http->request("PATCH", "/attribution/settings", null, $body);
+    }
+}
+
+/** The attribution report (`/reports/attribution`). */
+final class AttributionReports extends Resource
+{
+    /**
+     * Revenue attributed to your emails and texts, with params days, from, to, date_basis, conversion, compare.
+     *
+     * @param array<string, mixed> $params
+     */
+    public function get(array $params = []): Result
+    {
+        return $this->http->request("GET", "/reports/attribution", $params);
+    }
+}
+
+/** Search the connected stores' products (`/products`): the ids a segment's purchase condition names. */
+final class Products extends Resource
+{
+    /**
+     * Products in the product index, by title or handle. Params: search,
+     * store, ids (comma-separated store ids, at most 50), limit,
+     * include_deleted, after (the last row's id while has_more is true),
+     * before. Returns `{object: "list", has_more, data}`.
+     *
+     * @param array<string, mixed> $params
+     */
+    public function search(array $params = []): Result
+    {
+        return $this->http->request("GET", "/products", $params);
+    }
+}
+
+/** Search the connected stores' collections (`/collections`): the ids a segment's purchase condition names. */
+final class Collections extends Resource
+{
+    /**
+     * Collections in the product index, by title or handle. Params: search,
+     * store, ids (comma-separated store ids, at most 50), limit,
+     * include_deleted, after (the last row's id while has_more is true),
+     * before. Returns `{object: "list", has_more, data}`.
+     *
+     * @param array<string, mixed> $params
+     */
+    public function search(array $params = []): Result
+    {
+        return $this->http->request("GET", "/collections", $params);
+    }
+}
+
+/** Connected stores: connections, their webhook deliveries and imports. */
+final class Integrations extends Resource
+{
+    public IntegrationConnections $connections;
+    public IntegrationDeliveries $deliveries;
+    public IntegrationImports $imports;
+
+    public function __construct(HttpClient $http)
+    {
+        parent::__construct($http);
+        $this->connections = new IntegrationConnections($http);
+        $this->deliveries = new IntegrationDeliveries($http);
+        $this->imports = new IntegrationImports($http);
+    }
+}
+
+/** Revenue attribution: settings and the report. */
+final class Attribution extends Resource
+{
+    public AttributionSettingsResource $settings;
+    public AttributionReports $report;
+
+    public function __construct(HttpClient $http)
+    {
+        parent::__construct($http);
+        $this->settings = new AttributionSettingsResource($http);
+        $this->report = new AttributionReports($http);
     }
 }
 
@@ -1467,6 +1928,12 @@ final class Segments extends Resource
     public function previewFilter(array $body): Result
     {
         return $this->http->request("POST", "/segments/preview", null, $body);
+    }
+
+    /** Starter segments: ready-made filters to create a dynamic segment from. Needs `segments:read`. */
+    public function listStarters(): Result
+    {
+        return $this->http->request("GET", "/segments/starters");
     }
 
     /**
@@ -2534,7 +3001,7 @@ final class LibraryImages extends Resource
 
 /**
  * The look marketing emails' footer and the hosted unsubscribe page share, as
- * Settings → Brand shows it. Reading it needs `templates:read`; the writes
+ * Settings → Unsubscribe and footer shows it. Reading it needs `templates:read`; the writes
  * need `branding:write`, which no key preset grants: tick it on the key.
  */
 final class Branding extends Resource
@@ -3049,11 +3516,27 @@ final class Events extends Resource
         return $this->http->request("POST", "/events", null, $body);
     }
 
+    /**
+     * Record up to 500 live events in one request (200). Each item is
+     * answered on its own: `data` the accepted ones, `errors` the refused
+     * ones, by `index`. An item's `idempotency_key` deduplicates for 24
+     * hours, as on `emit`. Pass one on every item to make a retry safe.
+     *
+     * @param array<string, mixed> $body `{ events: [...] }`.
+     */
+    public function emitBatch(array $body): Result
+    {
+        return $this->http->request("POST", "/events/batch", null, $body);
+    }
+
     /** The event names this workspace has emitted, with the payload keys seen. Needs `automations:read`. */
     public function listDefinitions(): Result
     {
         return $this->http->request("GET", "/events/definitions");
     }
+
+    // `GET`/`PATCH /events/properties` ship with event history: they come back
+    // here when EVENT_HISTORY_LAUNCHED publishes them (Gemini r8 on #2139).
 }
 
 final class Usage extends Resource

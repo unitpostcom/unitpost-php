@@ -304,4 +304,31 @@ final class SdkTest extends TestCase
         $this->assertSame('Acme Inc', $read->legalName);
         $this->assertNull($read->contact);
     }
+
+    // Secret sweep 2026-12-19: the key was a private property, and var_dump,
+    // print_r, var_export and Laravel's dd() print private properties.
+    public function testDumpingAClientNeverPrintsTheKeyButStillSendsIt(): void
+    {
+        $key = 'pk_live_SWEEPsecret0123456789';
+        $seen = [];
+        $handler = function (string $method, string $url, array $headers, ?string $body) use (&$seen) {
+            $seen = $headers;
+            return ['status' => 200, 'headers' => [], 'body' => json_encode(['id' => 'em_1'])];
+        };
+        $clients = [
+            new Client(['apiKey' => $key]),
+            new \Unitpost\OrganizationClient(['apiKey' => $key, 'organizationId' => 'org_1']),
+        ];
+        foreach ($clients as $client) {
+            ob_start();
+            var_dump($client);
+            $dumped = (string) ob_get_clean();
+            foreach ([$dumped, print_r($client, true), var_export($client, true)] as $shown) {
+                $this->assertStringNotContainsString($key, $shown);
+            }
+        }
+        $sender = new Client(['apiKey' => $key, 'baseUrl' => 'https://api.test', 'handler' => $handler]);
+        $sender->email->send(['from' => 'a@test.com', 'to' => 'b@test.com', 'html' => '<p>hi</p>']);
+        $this->assertContains('Authorization: Bearer ' . $key, $seen);
+    }
 }

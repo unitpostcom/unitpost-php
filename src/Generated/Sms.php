@@ -55,6 +55,10 @@ final class Sms
     public readonly string $type;
 
     /**
+     * The text as it went out. With link tracking on (`click_tracking: true`),
+     * each link appears as its short link (`https://<link
+     * domain>/t/s/<code>`), not as the URL you sent; the destinations are in
+     * the `sms.clicked` events.
      * @var ?string
      */
     public readonly ?string $body;
@@ -169,6 +173,21 @@ final class Sms
      */
     public readonly ?array $tags;
 
+    /**
+     * Whether this text's links were swapped for tracked short links
+     * (ADR-0247). Null on received texts and on texts sent before link
+     * tracking existed.
+     * @var ?bool
+     */
+    public readonly ?bool $clickTracking;
+
+    /**
+     * When a recipient first tapped one of the text's tracked links; null
+     * until then. Each tap also fires `sms.clicked`.
+     * @var ?string
+     */
+    public readonly ?string $clickedAt;
+
     public function __construct(
         string $object,
         string $id,
@@ -190,7 +209,9 @@ final class Sms
         ?string $failureCode = null,
         ?string $contactId = null,
         ?bool $participantOptedOut = null,
-        ?array $tags = null
+        ?array $tags = null,
+        ?bool $clickTracking = null,
+        ?string $clickedAt = null
     ) {
         $this->object = $object;
         $this->id = $id;
@@ -213,6 +234,8 @@ final class Sms
         $this->contactId = $contactId;
         $this->participantOptedOut = $participantOptedOut;
         $this->tags = $tags;
+        $this->clickTracking = $clickTracking;
+        $this->clickedAt = $clickedAt;
     }
 
     /**
@@ -243,7 +266,9 @@ final class Sms
             isset($data["failure_code"]) ? (string) $data["failure_code"] : null,
             isset($data["contact_id"]) ? (string) $data["contact_id"] : null,
             isset($data["participant_opted_out"]) ? (bool) $data["participant_opted_out"] : null,
-            array_map(static fn (array $x): SmsTagsItem => SmsTagsItem::fromArray($x), $data["tags"] ?? [])
+            array_map(static fn (array $x): SmsTagsItem => SmsTagsItem::fromArray($x), $data["tags"] ?? []),
+            isset($data["click_tracking"]) ? (bool) $data["click_tracking"] : null,
+            isset($data["clicked_at"]) ? (string) $data["clicked_at"] : null
         );
     }
 }

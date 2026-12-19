@@ -61,7 +61,7 @@ final class OrganizationClient
      *        `timeout`, `maxRetries`, `retryBaseDelay`, `maxRetryDelay`, `handler`.
      *        The key is never read from UNITPOST_API_KEY.
      */
-    public function __construct(array $options = [])
+    public function __construct(#[\SensitiveParameter] array $options = [])
     {
         $apiKey = $options['apiKey'] ?? (getenv('UNITPOST_ORG_KEY') ?: null);
         if ($apiKey === null || $apiKey === '') {

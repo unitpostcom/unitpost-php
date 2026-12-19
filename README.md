@@ -23,6 +23,8 @@ if ($result->error) {
 
 `$unitpost->sms` is the SMS channel (send, get, list, brands, numbers, contact SMS consent). Available on paid plans: on the free plan `send` returns a `403` with code `limit_reached`, while the reads keep working.
 
+`$unitpost->contactTags` manages contact tags (`list`, `listAll`, `create`, `get`, `update`, `delete`); `$unitpost->contacts` reads and changes one contact's tags (`listTags`, `updateTags`), adds and removes tags on up to 1,000 contacts or a whole segment (`setTags`, a background job), and lists a contact's orders from connected stores (`listOrders`). `$unitpost->products` and `$unitpost->collections` search the stores' catalog (`search`). `$unitpost->segments` lists ready-made segments (`listStarters`); `$unitpost->events` records up to 500 events in one call (`emitBatch`); `$unitpost->sms` says whether the workspace can text a country now (`readiness`). Connected stores and revenue attribution: `$unitpost->integrations` (`connections`, `deliveries`, `imports`) and `$unitpost->attribution` (`settings`, `report`).
+
 ## Organization keys
 
 A platform that gives each of its customers a Unitpost workspace uses an organization key (`ok_live_…`, made by an Owner or Admin in the dashboard under Organization → API) with the second client. It reads `UNITPOST_ORG_KEY` and `UNITPOST_ORGANIZATION_ID` (`org_…`) when you don't pass them; the key is never read from `UNITPOST_API_KEY`. A missing one throws `Unitpost\OrganizationConfigException` (an `InvalidArgumentException`; `$e->errorCode` is `missing_api_key` or `missing_organization_id`).

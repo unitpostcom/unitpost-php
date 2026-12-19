@@ -21,6 +21,15 @@ final class Client
     public Sms $sms;
     public Contacts $contacts;
     public ContactFields $contactFields;
+    public ContactTags $contactTags;
+    /** Connected stores: connections, their webhook deliveries and imports. */
+    public Integrations $integrations;
+    /** Revenue attribution: settings and the report. */
+    public Attribution $attribution;
+    /** Search the connected stores' products: the ids a segment's purchase condition names. */
+    public Products $products;
+    /** Search the connected stores' collections: the ids a segment's purchase condition names. */
+    public Collections $collections;
     public Segments $segments;
     public BrandKits $brandKits;
     /** The image library templates embed (`/img/…` paths). */
@@ -50,13 +59,18 @@ final class Client
     public SpendCaps $spendCaps;
 
     /** @param array<string, mixed> $options */
-    public function __construct(array $options = [])
+    public function __construct(#[\SensitiveParameter] array $options = [])
     {
         $http = new HttpClient($options);
         $this->email = new Email($http);
         $this->sms = new Sms($http);
         $this->contacts = new Contacts($http);
         $this->contactFields = new ContactFields($http);
+        $this->contactTags = new ContactTags($http);
+        $this->integrations = new Integrations($http);
+        $this->attribution = new Attribution($http);
+        $this->products = new Products($http);
+        $this->collections = new Collections($http);
         $this->segments = new Segments($http);
         $this->brandKits = new BrandKits($http);
         $this->libraryImages = new LibraryImages($http);
