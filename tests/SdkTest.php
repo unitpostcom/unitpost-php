@@ -107,6 +107,43 @@ final class SdkTest extends TestCase
         $this->assertNull($client->email->send(['from' => 'x', 'to' => 'y'])->error->docUrl);
     }
 
+    public function testErrorAfterLastRetryCarriesRetryAfterSeconds(): void
+    {
+        // With retries off, the 429's Retry-After reaches the caller in seconds.
+        $calls = 0;
+        $client = new Client([
+            'apiKey' => 'test_key',
+            'baseUrl' => 'https://api.test',
+            'maxRetries' => 0,
+            'handler' => function () use (&$calls) {
+                $calls++;
+                return [
+                    'status' => 429,
+                    'headers' => ['retry-after' => '7'],
+                    'body' => json_encode(['error' => ['code' => 'rate_limit_exceeded', 'message' => 'Too many requests.']]),
+                ];
+            },
+        ]);
+        $result = $client->contacts->list();
+        $this->assertSame(1, $calls);
+        $this->assertSame('rate_limit_exceeded', $result->error->code);
+        $this->assertSame(7, $result->error->retryAfterSeconds);
+    }
+
+    public function testErrorWithoutRetryAfterLeavesRetryAfterSecondsNull(): void
+    {
+        $client = new Client([
+            'apiKey' => 'test_key',
+            'baseUrl' => 'https://api.test',
+            'handler' => fn () => [
+                'status' => 404,
+                'headers' => [],
+                'body' => json_encode(['error' => ['code' => 'not_found', 'message' => 'Nope.']]),
+            ],
+        ]);
+        $this->assertNull($client->contacts->get('con_x')->error->retryAfterSeconds);
+    }
+
     public function testMaintenance503ReachesTheCaller(): void
     {
         // A planned maintenance window: the edge answers every request with this
@@ -199,6 +236,24 @@ final class SdkTest extends TestCase
                 'svix-signature' => $this->sign(self::SECRET, 'msg_1', (int) $ts, $body),
             ],
         );
+    }
+
+    /**
+     * The cross-SDK vector's key, in base64url (as Unitpost issued it before
+     * 2026-12-20) and in standard base64 ("+" "/"), as svix libraries expect it.
+     */
+    public function testVectorKeyInEitherBase64Alphabet(): void
+    {
+        $body = '{"type":"vector.test","id":"6f2d4c1a-8b3e-4f5a-9c7d-0e1f2a3b4c5d","data":{"kit":"dna"}}';
+        $headers = [
+            'svix-id' => '6f2d4c1a-8b3e-4f5a-9c7d-0e1f2a3b4c5d',
+            'svix-timestamp' => '1793000000',
+            'svix-signature' => 'v1,vCbRyIyhxI/f0GMNNjOj1oHXbrygn/95aXhfLrlESeo=',
+        ];
+        foreach (['whsec_CzBVep_E6Q4zWH2ix-wRNluApcrvFDle', 'whsec_CzBVep/E6Q4zWH2ix+wRNluApcrvFDle'] as $secret) {
+            $event = verifyWebhook($body, $secret, $headers, 10_000_000_000);
+            $this->assertSame('dna', $event['data']['kit'], $secret);
+        }
     }
 
     private function sign(string $secret, string $id, int $ts, string $body): string

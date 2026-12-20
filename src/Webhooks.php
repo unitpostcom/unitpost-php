@@ -10,7 +10,8 @@ namespace Unitpost;
  * Signed content: "<svix-id>.<svix-timestamp>.<raw-body>"
  * Signature:      base64( HMAC_SHA256(secret_bytes, signed_content) )
  * Header:         svix-signature = "v1,<base64>" (space-separated list allowed)
- * Secret:         "whsec_<base64url>" — bytes after the prefix are the key.
+ * Secret:         "whsec_<base64>" — bytes after the prefix are the key, read as
+ *                 base64 in either alphabet ("-" "_" or "+" "/", padded or not).
  *
  * Verify the RAW request body string (not a re-serialized array).
  */

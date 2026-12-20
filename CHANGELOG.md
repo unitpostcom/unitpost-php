@@ -9,6 +9,11 @@ change that bumps the version (docs/sdk/RELEASING.md).
 
 ## Unreleased
 
+## 0.11.0
+
+- Removed: `apiKeys->create()` and `apiKeys->delete()`. Creating and revoking keys needs a signed-in dashboard session, so with an API key these calls were always refused; do it in the dashboard (API Keys). Listing keys and reading a key's usage stay.
+- Added: `UnitpostError::$retryAfterSeconds` (`?int`) on API errors: the server's `Retry-After` in whole seconds (429/503), so you can schedule the next try after the SDK's retries run out. `null` when the response sent none.
+
 ## 0.10.0
 
 - Fixed: `var_dump`, `print_r`, `var_export` and Laravel's `dd()`/`dump()` of a client no longer show the API key, and the constructors' options are marked `#[\SensitiveParameter]` so a stack trace leaves them out.

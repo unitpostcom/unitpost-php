@@ -11,7 +11,7 @@ use Unitpost\Generated\Operations;
  */
 final class HttpClient
 {
-    public const SDK_VERSION = '0.10.0';
+    public const SDK_VERSION = '0.11.0';
     public const DEFAULT_BASE_URL = 'https://www.unitpost.com';
 
     /**
@@ -187,6 +187,7 @@ final class HttpClient
                     $requestId,
                     is_array($err) && isset($err['details']) && is_array($err['details']) ? $err['details'] : [],
                     is_array($err) && isset($err['doc_url']) && is_string($err['doc_url']) ? $err['doc_url'] : null,
+                    $retryAfter === null ? null : intdiv($retryAfter, 1000) + ($retryAfter % 1000 > 0 ? 1 : 0),
                 )),
                 $retryAfter,
             ];

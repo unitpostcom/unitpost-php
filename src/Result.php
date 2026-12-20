@@ -24,9 +24,16 @@ final class UnitpostError
      * `daily_quota_exceeded`, `monthly_quota_exceeded`, `risk_throttled`, ...
      */
     public ?string $docUrl;
+    /**
+     * Seconds the server asked you to wait (`Retry-After`), on a 429 or 503,
+     * rounded up to whole seconds. Set on the error you get after the SDK's
+     * own retries ran out, so you can schedule the next try; null when the
+     * response sent none (and for network errors and timeouts).
+     */
+    public ?int $retryAfterSeconds;
 
     /** @param list<array{field?: string, code?: string, message?: string}> $details */
-    public function __construct(string $code, string $message, int $status, ?string $requestId, array $details = [], ?string $docUrl = null)
+    public function __construct(string $code, string $message, int $status, ?string $requestId, array $details = [], ?string $docUrl = null, ?int $retryAfterSeconds = null)
     {
         $this->code = $code;
         $this->message = $message;
@@ -34,6 +41,7 @@ final class UnitpostError
         $this->requestId = $requestId;
         $this->details = $details;
         $this->docUrl = $docUrl;
+        $this->retryAfterSeconds = $retryAfterSeconds;
     }
 }
 

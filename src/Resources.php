@@ -2763,17 +2763,6 @@ final class ApiKeys extends Resource
         return $this->paginate("/api-keys", $params);
     }
 
-    /** @param array<string, mixed> $body */
-    public function create(array $body): Result
-    {
-        return $this->http->request("POST", "/api-keys", null, $body);
-    }
-
-    public function delete(string $id): Result
-    {
-        return $this->http->request("DELETE", "/api-keys/" . enc($id));
-    }
-
     /**
      * One key's last 24 hours: how many requests it made, how many were
      * answered 4xx, 5xx or 429, and when it was last used. Check it before you
