@@ -616,6 +616,27 @@ final class SmsCampaigns extends Resource
     {
         return $this->http->request("GET", "/sms/campaigns/" . enc($id) . "/recipients", $params);
     }
+
+    /**
+     * The SMS campaign's results: texts sent, delivered and failed, skips, tapped
+     * links, segments billed, the delivery and click rates, and `revenue`.
+     */
+    public function stats(string $id): Result
+    {
+        return $this->http->request("GET", "/sms/campaigns/" . enc($id) . "/stats");
+    }
+
+    /**
+     * `stats` for up to 100 SMS campaigns in one read. An id that isn't one of
+     * this workspace's SMS campaigns is left out of `data`; `has_more` is always
+     * false.
+     *
+     * @param list<string> $ids 1–100 SMS campaign ids.
+     */
+    public function listStats(array $ids): Result
+    {
+        return $this->http->request("GET", "/sms/campaigns/stats", ["ids" => implode(",", $ids)]);
+    }
 }
 
 final class SmsTopics extends Resource
@@ -1398,13 +1419,15 @@ final class IntegrationConnections extends Resource
     }
 
     /**
-     * Connect a store.
+     * Connect a store. Pass an `$idempotencyKey` so a retry returns the
+     * first connection instead of making a second; one is generated when you
+     * don't.
      *
      * @param array<string, mixed> $body
      */
-    public function create(array $body): Result
+    public function create(array $body, ?string $idempotencyKey = null): Result
     {
-        return $this->http->request("POST", "/integrations/connections", null, $body);
+        return $this->http->request("POST", "/integrations/connections", null, $body, $idempotencyKey ?? bin2hex(random_bytes(16)));
     }
 
     /**
@@ -1732,6 +1755,55 @@ final class Attribution extends Resource
         parent::__construct($http);
         $this->settings = new AttributionSettingsResource($http);
         $this->report = new AttributionReports($http);
+    }
+
+    /**
+     * The orders behind every revenue figure, newest first (cursor-paginated):
+     * one row per conversion, with its amounts and `credit` (the message
+     * credited with it, or null). Params: `limit`, `after`, `before`, and the
+     * filters `campaign_id`, `automation_id`, `contact_id`, `connection_id`,
+     * `channel` (`email` or `sms`), `credited`, `occurred_after` /
+     * `occurred_before` and `sent_after` / `sent_before` (ISO 8601).
+     *
+     * @param array<string, mixed> $params
+     */
+    public function list(array $params = []): Result
+    {
+        return $this->http->request("GET", "/attributions", self::creditedParam($params));
+    }
+
+    /**
+     * Iterate every row of `list` across pages (same params, forward only).
+     *
+     * @param array<string, mixed> $params
+     * @return \Generator<int, array<string, mixed>>
+     */
+    public function listAll(array $params = []): \Generator
+    {
+        return $this->paginate("/attributions", self::creditedParam($params));
+    }
+
+    /**
+     * One attribution row (`attr_…`).
+     */
+    public function get(string $id): Result
+    {
+        return $this->http->request("GET", "/attributions/" . enc($id));
+    }
+
+    /**
+     * $params with a boolean `credited` as `'true'` / `'false'`
+     * (`http_build_query` would send `1` / `0`).
+     *
+     * @param array<string, mixed> $params
+     * @return array<string, mixed>
+     */
+    private static function creditedParam(array $params): array
+    {
+        if (is_bool($params['credited'] ?? null)) {
+            $params['credited'] = $params['credited'] ? 'true' : 'false';
+        }
+        return $params;
     }
 }
 

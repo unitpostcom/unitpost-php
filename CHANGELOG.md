@@ -9,6 +9,12 @@ change that bumps the version (docs/sdk/RELEASING.md).
 
 ## Unreleased
 
+## 0.12.0
+
+- Added: `sms->campaigns->stats($id)` and `sms->campaigns->listStats($ids)`: an SMS campaign's results, or those of up to 100 campaigns at once: texts sent, delivered and failed, recipients skipped, texts held by quiet hours, tracked-link taps, segments billed, the delivery and click rates, and revenue.
+- Added: `attribution->list($params)` / `attribution->listAll($params)` and `attribution->get($id)`: the orders behind every revenue figure, each with the message credited with it (`GET /attributions`).
+- Added: `integrations->connections->create($body, $idempotencyKey)`: a retry returns the first connection instead of making a second. A key is minted when you pass none.
+
 ## 0.11.0
 
 - Removed: `apiKeys->create()` and `apiKeys->delete()`. Creating and revoking keys needs a signed-in dashboard session, so with an API key these calls were always refused; do it in the dashboard (API Keys). Listing keys and reading a key's usage stay.
