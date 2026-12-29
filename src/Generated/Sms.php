@@ -64,10 +64,11 @@ final class Sms
     public readonly ?string $body;
 
     /**
-     * Billed units. Outbound: segments. Inbound: the received text's segments
-     * when it was charged ($0.008 a segment in the US and $0.004 in Canada; a
-     * text charged before per-segment pricing was 1¢ flat and shows 1), else
-     * 0.
+     * Billed units. Outbound: the text's segments, or 0 when its charge was
+     * returned (suppressed, canceled, or failed before a carrier took it).
+     * Inbound: the received text's segments when it was charged ($0.008 a
+     * segment in the US and $0.004 in Canada; a text charged before
+     * per-segment pricing was 1¢ flat and shows 1), else 0.
      * @var int
      */
     public readonly int $segments;
@@ -89,9 +90,9 @@ final class Sms
     /**
      * Inbound only: the text reads like a request to stop texting ("please
      * stop texting me") but was not an opt-out keyword, so no opt-out was
-     * recorded. Decide whether to record one (POST
-     * /v1/contacts/{id}/sms-consent, action opt_out). False for an exact
-     * keyword such as STOP (already recorded) and on outbound.
+     * recorded. Decide whether to record one (POST /contacts/{id}/sms-consent,
+     * action opt_out). False for an exact keyword such as STOP (already
+     * recorded) and on outbound.
      * @var bool
      */
     public readonly bool $looksLikeOptOut;

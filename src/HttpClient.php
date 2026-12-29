@@ -11,7 +11,7 @@ use Unitpost\Generated\Operations;
  */
 final class HttpClient
 {
-    public const SDK_VERSION = '0.12.0';
+    public const SDK_VERSION = '0.13.0';
     public const DEFAULT_BASE_URL = 'https://www.unitpost.com';
 
     /**
@@ -42,7 +42,8 @@ final class HttpClient
             );
         }
         self::$keys ??= new \WeakMap();
-        self::$keys[$this] = (string) $apiKey;
+        // A key read from a file or a Windows .env often ends in a line break.
+        self::$keys[$this] = trim((string) $apiKey);
         $base = $options['baseUrl'] ?? getenv('UNITPOST_BASE_URL') ?: self::DEFAULT_BASE_URL;
         $this->baseUrl = rtrim((string) $base, '/');
         $this->timeoutMs = (int) ($options['timeout'] ?? 30_000);
@@ -97,7 +98,8 @@ final class HttpClient
                 if ($v === null) {
                     continue;
                 }
-                $qs[$k] = $v;
+                // http_build_query writes a boolean as 1 or 0, which the API refuses.
+                $qs[$k] = is_bool($v) ? ($v ? 'true' : 'false') : $v;
             }
             if ($qs !== []) {
                 $url .= '?' . http_build_query($qs);
@@ -191,6 +193,10 @@ final class HttpClient
                 )),
                 $retryAfter,
             ];
+        }
+        // A proxy's or a sign-in page's HTML with a 200: not our API's answer.
+        if ($bodyText !== '' && $parsed === null && json_last_error() !== JSON_ERROR_NONE) {
+            return [new Result(null, new UnitpostError('invalid_response', 'The response is not JSON.', $status, $requestId)), null];
         }
         return [new Result($parsed, null), null];
     }

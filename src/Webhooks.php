@@ -65,6 +65,27 @@ function verifyWebhook(string $payload, string $secret, array $headers, int $tol
 }
 
 /** @param array<string, string|list<string>|null> $headers */
+/**
+ * The events of a verified delivery, as a list, whichever format the endpoint
+ * has. A batched endpoint's request is {batch_id, events} and gives its
+ * events; a request that carries one event gives a list of that one. Dedupe
+ * on each event's event_id: a retried batch has a new batch_id.
+ *
+ * @return list<mixed>
+ */
+function webhookEvents(mixed $payload): array
+{
+    if (
+        is_array($payload)
+        && is_string($payload['batch_id'] ?? null)
+        && is_array($payload['events'] ?? null)
+        && array_is_list($payload['events'])
+    ) {
+        return $payload['events'];
+    }
+    return [$payload];
+}
+
 function headerValue(array $headers, string $name): ?string
 {
     foreach ($headers as $k => $v) {

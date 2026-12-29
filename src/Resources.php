@@ -312,12 +312,12 @@ final class Sms extends Resource
      * Release a number, or one country of a Sender ID, back to the carrier.
      * PERMANENT: it stops sending at once, reads `released` from then on and
      * can't be had back; its monthly fee ends with it (no proration), and a
-     * 10DLC number's campaign registration goes with it. Refused while an
-     * automation uses it (409 `resource_in_use`) and, unless `force` is true,
-     * while campaigns are scheduled on it or texts are queued through it (409
-     * `sender_release_blocked`, counts in `error.blockers`). Releasing a
-     * released number answers it. Needs `sms:manage`. Pass $idempotencyKey so
-     * a retry releases once; omitted, the SDK mints one.
+     * 10DLC number's campaign registration goes with it. Refused while a live
+     * automation names it (409 `resource_in_use`) and, unless `force` is
+     * true, while a campaign, a waiting text or automatic sends need it (409
+     * `sender_release_blocked`, see `error.details`); with it, those sends
+     * fail. Releasing a released number answers it. Needs `sms:manage`. Pass
+     * $idempotencyKey so a retry releases once; omitted, the SDK mints one.
      *
      * @param array<string, mixed> $body `force` (bool); sent as `{}` when empty.
      */
@@ -969,12 +969,145 @@ final class SmsRegistrations extends Resource
     }
 }
 
+/** A sending domain's warmup (`/email/deliverability/warmup`). In beta: fields may be added. */
+final class DeliverabilityWarmup extends Resource
+{
+    /**
+     * Turn a sending domain's warmup on or off, or change the answers that decide
+     * where its safe amount starts (`sent_recently`, `busiest_day`). Keys left out
+     * stay as they are. It is a plan, not a gate: no email is refused or held
+     * because of it. Returns the domain's deliverability. Needs `domains:write`.
+     *
+     * @param array<string, mixed> $body
+     */
+    public function update(array $body): Result
+    {
+        return $this->http->request("PATCH", "/email/deliverability/warmup", null, $body);
+    }
+}
+
+/** What to do about a sending domain's mail (`/email/deliverability/todos`). In beta: fields may be added. */
+final class DeliverabilityTodos extends Resource
+{
+    /**
+     * Hide one of a domain's to-dos for a while (`hidden` true) or bring it back.
+     * `code` and `provider` name it, as in `todos` of the read; without `provider`,
+     * the one that names no provider. If it is still there it comes back on its
+     * `hidden_until` day. One that isn't on the list is a 404 that changed nothing.
+     * Returns the domain's deliverability. Needs `domains:write`.
+     *
+     * @param array<string, mixed> $body
+     */
+    public function update(array $body): Result
+    {
+        return $this->http->request("PATCH", "/email/deliverability/todos", null, $body);
+    }
+}
+
+/** One mail provider and one sending domain (`/email/deliverability/providers`). In beta: fields may be added. */
+final class DeliverabilityProviders extends Resource
+{
+    /**
+     * How $provider (`gmail`, `microsoft`, `yahoo`, `apple` or `other`) treats a
+     * domain's mail: the days, the to-dos about it, what it asks of a sender
+     * (`requirements`) and your leave-out rule for it (`leave_out`). `domain_id`
+     * in $params picks the domain; without it, the one with the most mail. Needs
+     * `emails:read`.
+     *
+     * @param array<string, mixed> $params
+     */
+    public function get(string $provider, array $params = []): Result
+    {
+        return $this->http->request("GET", "/email/deliverability/providers/" . enc($provider), $params);
+    }
+}
+
+/** Google's own numbers for a sending domain (`/email/deliverability/gmail`). In beta: fields may be added. */
+final class DeliverabilityGmail extends Resource
+{
+    /**
+     * `shared` true says the domain's owner added Unitpost's Google account as a
+     * Reader in Google Postmaster Tools, so we look for the domain and read its
+     * numbers once a day. `shared` false stops that and deletes the numbers.
+     * Returns the domain's deliverability at Gmail. Needs `domains:write`.
+     *
+     * @param array<string, mixed> $body
+     */
+    public function update(array $body): Result
+    {
+        return $this->http->request("PUT", "/email/deliverability/gmail", null, $body);
+    }
+}
+
+/** Whom your marketing leaves out because of the address (`/email/deliverability/leave-out`). In beta: fields may be added. */
+final class DeliverabilityLeaveOut extends Resource
+{
+    /**
+     * The rules, and how many people each is about (`contacts`, null without
+     * `contacts:read`). They stay contacts, stay subscribed and still get
+     * transactional email. Needs `emails:read`.
+     */
+    public function get(): Result
+    {
+        return $this->http->request("GET", "/email/deliverability/leave-out");
+    }
+
+    /**
+     * Switch rules on or off, or leave out a mail provider until a day
+     * (`providers`). Keys left out stay as they are. `dry_run` true answers with
+     * the numbers and saves nothing. The change counts from the next email. Needs
+     * `domains:write`.
+     *
+     * @param array<string, mixed> $body
+     */
+    public function update(array $body): Result
+    {
+        return $this->http->request("PATCH", "/email/deliverability/leave-out", null, $body);
+    }
+}
+
+/** How a sending domain's mail is arriving (`/email/deliverability`). In beta: fields may be added. */
+final class EmailDeliverability extends Resource
+{
+    public DeliverabilityWarmup $warmup;
+    public DeliverabilityTodos $todos;
+    public DeliverabilityProviders $providers;
+    public DeliverabilityGmail $gmail;
+    public DeliverabilityLeaveOut $leaveOut;
+
+    public function __construct(HttpClient $http)
+    {
+        parent::__construct($http);
+        $this->warmup = new DeliverabilityWarmup($http);
+        $this->todos = new DeliverabilityTodos($http);
+        $this->providers = new DeliverabilityProviders($http);
+        $this->gmail = new DeliverabilityGmail($http);
+        $this->leaveOut = new DeliverabilityLeaveOut($http);
+    }
+
+    /**
+     * One sending domain's score, what to do first (`todos`), each mail provider,
+     * the last 30 days and how many emails it can safely send today
+     * (`safe_amount`: advice, nothing is refused above it). `domain_id` (`dom_…`)
+     * in $params picks the domain; without it, the one with the most mail. Needs
+     * `emails:read`; `contacts` is null without `contacts:read`.
+     *
+     * @param array<string, mixed> $params
+     */
+    public function get(array $params = []): Result
+    {
+        return $this->http->request("GET", "/email/deliverability", $params);
+    }
+}
+
 final class Email extends Resource
 {
     public Topics $topics;
     public Campaigns $campaigns;
     public Templates $templates;
     public Domains $domains;
+    /** How a sending domain's mail is arriving, and its warmup. In beta. */
+    public EmailDeliverability $deliverability;
     /** Inbox conversations: list, read, delete and reply. */
     public EmailThreads $threads;
 
@@ -985,6 +1118,7 @@ final class Email extends Resource
         $this->campaigns = new Campaigns($http);
         $this->templates = new Templates($http);
         $this->domains = new Domains($http);
+        $this->deliverability = new EmailDeliverability($http);
         $this->threads = new EmailThreads($http);
     }
 
@@ -1147,6 +1281,15 @@ final class Email extends Resource
 
 final class Contacts extends Resource
 {
+    // Checks of many contacts: count and price one, then start it.
+    public ContactChecks $checks;
+
+    public function __construct(HttpClient $http)
+    {
+        parent::__construct($http);
+        $this->checks = new ContactChecks($http);
+    }
+
     /** @param array<string, mixed> $params */
     public function list(array $params = []): Result
     {
@@ -1185,6 +1328,19 @@ final class Contacts extends Resource
     public function delete(string $idOrEmail): Result
     {
         return $this->http->request("DELETE", "/contacts/" . enc($idOrEmail));
+    }
+
+    /**
+     * Send marketing to this address in spite of what its checks found (`keep`
+     * true), or follow the checks and the leave-out rules again (`keep` false). It
+     * ends when the address changes, and doesn't beat a rule for the contact's
+     * mail provider, a suppression or an unsubscribe.
+     *
+     * @param array<string, mixed> $body
+     */
+    public function keepAddress(string $idOrEmail, array $body): Result
+    {
+        return $this->http->request("PUT", "/contacts/" . enc($idOrEmail) . "/keep-address", null, $body);
     }
 
     /** @param array<string, mixed> $body */
@@ -1349,6 +1505,87 @@ final class Contacts extends Resource
     public function setTags(array $body, ?string $idempotencyKey = null): Result
     {
         return $this->http->request("POST", "/contacts/set-tags", null, $body, $idempotencyKey ?? bin2hex(random_bytes(16)));
+    }
+
+    /**
+     * Find out whether mail to an address will arrive. It doesn't have to be a
+     * contact. The free checks always run; `'deep_check' => true` also asks
+     * their mail server, which costs money, and only a clear answer is
+     * charged. The answer is in within 10 seconds, or `email_check.pending` is
+     * set: send the same call again, or take the `contact.email_checked`
+     * webhook. `'add_contact' => (object) []` adds the address unless a check
+     * finds a problem with it. Decide on `email_check.recommendation`
+     * (`send`, `caution` or `skip`).
+     *
+     * @param array<string, mixed> $body
+     */
+    public function checkEmail(array $body): Result
+    {
+        return $this->http->request("POST", "/contacts/check-email", null, $body);
+    }
+
+    /** Take one contact out of the line. An answer still on its way is dropped and not charged. */
+    public function cancelEmailCheck(string $idOrEmail): Result
+    {
+        return $this->http->request("POST", "/contacts/" . enc($idOrEmail) . "/email-check/cancel");
+    }
+}
+
+/** Checks of many contacts (`/contacts/checks`). */
+final class ContactChecks extends Resource
+{
+    /**
+     * The workspace's checks, newest first.
+     *
+     * @param array<string, mixed> $params
+     */
+    public function list(array $params = []): Result
+    {
+        return $this->http->request("GET", "/contacts/checks", $params);
+    }
+
+    /**
+     * Iterate every row of /contacts/checks across pages (lazily, as a Generator).
+     *
+     * @param array<string, mixed> $params
+     * @return \Generator<int, array<string, mixed>>
+     */
+    public function listAll(array $params = []): \Generator
+    {
+        return $this->paginate("/contacts/checks", $params);
+    }
+
+    /**
+     * Count and price a check, for free: `contact_ids`, `emails`, `all` or
+     * filters. Nobody is asked yet. `estimate.max_amount` is the most it can
+     * cost, and `estimate.not_supported` is who can't be checked, by provider.
+     *
+     * @param array<string, mixed> $body
+     */
+    public function create(array $body): Result
+    {
+        return $this->http->request("POST", "/contacts/checks", null, $body);
+    }
+
+    /** One check: how far it is, what it found and what it has cost. */
+    public function get(string $id): Result
+    {
+        return $this->http->request("GET", "/contacts/checks/" . enc($id));
+    }
+
+    /**
+     * Start it (202). This spends money: at most `estimate.max_amount`, and
+     * only for clear answers. Starting it twice starts it once.
+     */
+    public function start(string $id): Result
+    {
+        return $this->http->request("POST", "/contacts/checks/" . enc($id) . "/start");
+    }
+
+    /** Stop it. Answers that are in stay, and nothing more is charged. */
+    public function cancel(string $id): Result
+    {
+        return $this->http->request("POST", "/contacts/checks/" . enc($id) . "/cancel");
     }
 }
 
@@ -1556,7 +1793,7 @@ final class IntegrationConnections extends Resource
 final class IntegrationDeliveries extends Resource
 {
     /**
-     * The store's webhook deliveries, newest first (cursor-paginated; filter with status).
+     * The store's webhook deliveries, newest first (cursor-paginated; filter with status, topic, contact_id, order_id, received_after, received_before).
      *
      * @param array<string, mixed> $params
      */
@@ -1663,10 +1900,13 @@ final class AttributionSettingsResource extends Resource
 {
     /**
      * The workspace's attribution settings (windows, reporting currency).
+     * `['expand' => 'choices']` adds what they can be set to.
+     *
+     * @param array<string, mixed> $params
      */
-    public function get(): Result
+    public function get(array $params = []): Result
     {
-        return $this->http->request("GET", "/attribution/settings");
+        return $this->http->request("GET", "/attribution/settings", $params);
     }
 
     /**
@@ -1684,7 +1924,7 @@ final class AttributionSettingsResource extends Resource
 final class AttributionReports extends Resource
 {
     /**
-     * Revenue attributed to your emails and texts, with params days, from, to, date_basis, conversion, compare.
+     * Revenue attributed to your emails and texts, with params days, from, to, date_basis, conversion, compare, grain, tz, top_limit.
      *
      * @param array<string, mixed> $params
      */
@@ -1832,9 +2072,14 @@ final class ContactFields extends Resource
         return $this->http->request("POST", "/contact-fields", null, $body);
     }
 
-    public function get(string $id): Result
+    /**
+     * One field. `['expand' => 'used_in']` adds every template, unsent campaign and automation that reads it.
+     *
+     * @param array<string, mixed> $params
+     */
+    public function get(string $id, array $params = []): Result
     {
-        return $this->http->request("GET", "/contact-fields/" . enc($id));
+        return $this->http->request("GET", "/contact-fields/" . enc($id), $params);
     }
 
     /** @param array<string, mixed> $body */
@@ -2156,6 +2401,63 @@ final class Campaigns extends Resource
         return $this->http->request("POST", "/email/campaigns/" . enc($id) . "/send", null, (object) $body);
     }
 
+    /**
+     * The parts of a campaign sent over several days (`send` with `pace`),
+     * first to last. Empty for one that goes out at once.
+     */
+    public function listParts(string $id): Result
+    {
+        return $this->http->request("GET", "/email/campaigns/" . enc($id) . "/parts");
+    }
+
+    /**
+     * Change the days and numbers of the parts that still wait, while the
+     * campaign waits for its next part or is paused. The body is the `pace` of
+     * a send. `['mode' => 'all']` sends to everybody who still waits, now.
+     *
+     * @param array<string, mixed> $body `['mode' => 'safe']`, `['mode' => 'fixed', 'per_day' => 500]` or `['mode' => 'custom', 'parts' => [...]]`.
+     */
+    public function changePace(string $id, array $body): Result
+    {
+        return $this->http->request("POST", "/email/campaigns/" . enc($id) . "/pace", null, $body);
+    }
+
+    /**
+     * The templates a campaign went out with, first to last: one, or more when its
+     * template was changed on the way. Each has its own `stats`.
+     */
+    public function listTemplates(string $id): Result
+    {
+        return $this->http->request("GET", "/email/campaigns/" . enc($id) . "/templates");
+    }
+
+    /**
+     * Give everybody who still waits another template, subject, preview text or
+     * fallbacks, while the campaign waits for its next part or is paused. Who
+     * already got it keeps the email they got.
+     *
+     * @param array<string, mixed> $body `template_id`, `subject`, `preview_text`, `variable_fallbacks`; at least one.
+     */
+    public function changeTemplate(string $id, array $body): Result
+    {
+        return $this->http->request("POST", "/email/campaigns/" . enc($id) . "/templates", null, $body);
+    }
+
+    /** How many people joined the segment since the campaign's list was fixed, and its follow-up. */
+    public function getFollowUp(string $id): Result
+    {
+        return $this->http->request("GET", "/email/campaigns/" . enc($id) . "/follow-up");
+    }
+
+    /**
+     * Make a sent or canceled campaign's follow-up: a new draft that skips
+     * everyone it reached. One per campaign; nothing goes out until you send it.
+     */
+    public function createFollowUp(string $id): Result
+    {
+        return $this->http->request("POST", "/email/campaigns/" . enc($id) . "/follow-up");
+    }
+
     public function cancel(string $id): Result
     {
         return $this->http->request("POST", "/email/campaigns/" . enc($id) . "/cancel");
@@ -2195,9 +2497,18 @@ final class Campaigns extends Resource
         return $this->http->request("POST", "/email/campaigns/" . enc($id) . "/reschedule", null, $body);
     }
 
-    public function validate(string $id): Result
+    /**
+     * Check a campaign before a send; nothing changes. With `pace`, `plan`
+     * holds the days that send would take.
+     *
+     * @param array<string, mixed> $params `pace`: the `pace` of a send.
+     */
+    public function validate(string $id, array $params = []): Result
     {
-        return $this->http->request("GET", "/email/campaigns/" . enc($id) . "/validate");
+        if (is_array($params['pace'] ?? null)) {
+            $params['pace'] = json_encode($params['pace'], JSON_THROW_ON_ERROR);
+        }
+        return $this->http->request("GET", "/email/campaigns/" . enc($id) . "/validate", $params);
     }
 
     /**
@@ -2483,11 +2794,12 @@ final class BrandKits extends Resource
     }
 
     /**
-     * Create an empty profile (201); `name` is unique in the workspace. The
-     * first profile, or one with `make_default`, becomes the default. At most
-     * five profiles (403 `limit_reached`). Fill it with `update` or `import`.
+     * Name the workspace's brand (201) while it is empty. A workspace has one:
+     * once it is set up this is a 403 `limit_reached` and nothing changes.
+     * Another brand has a workspace of its own. Fill it with `update` or
+     * `import`.
      *
-     * @param array<string, mixed> $body `name`, and an optional `make_default`.
+     * @param array<string, mixed> $body `name`.
      */
     public function create(array $body): Result
     {
@@ -2549,10 +2861,11 @@ final class BrandKits extends Resource
      * Build a profile from a website (`url`, or a bare domain) or the brand's
      * own words (`text`). It runs in the background, usually under a minute
      * (202): follow it with `getImport`. By default the result is applied when
-     * it lands, to `brand_kit_id`, else the default profile, or a new one when
-     * the default already has content. With `'review' => true` it stops at a
-     * proposal (`preview_ready`) for `acceptImport`; one review import is open
-     * at a time, and a new one replaces it.
+     * it lands, to `brand_kit_id`, else to the workspace's brand while it is
+     * empty; one that is set up is a 409 without its `brand_kit_id`, and
+     * nothing starts. With `'review' => true` it stops at a proposal
+     * (`preview_ready`) for `acceptImport`; one review import is open at a
+     * time, and a new one replaces it.
      *
      * @param array<string, mixed> $body `url` or `text`, and optional `website_url`, `brand_kit_id`, `review`, `sync_visual`.
      */

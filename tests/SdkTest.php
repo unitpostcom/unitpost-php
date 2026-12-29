@@ -9,6 +9,7 @@ use Unitpost\Client;
 use Unitpost\Generated\SmsBrand;
 use Unitpost\WebhookVerificationError;
 use function Unitpost\verifyWebhook;
+use function Unitpost\webhookEvents;
 
 final class SdkTest extends TestCase
 {
@@ -50,6 +51,23 @@ final class SdkTest extends TestCase
         $this->assertNull($client->sms->campaigns->send('smscmp_1', ['scheduled_at' => '2026-11-01T09:00:00Z'])->error);
         $this->assertSame('{}', $bodies[0]);
         $this->assertSame('{"scheduled_at":"2026-11-01T09:00:00Z"}', $bodies[1]);
+    }
+
+    public function testBooleanFiltersAreSentAsWords(): void
+    {
+        $urls = [];
+        $client = new Client([
+            'apiKey' => 'test_key',
+            'baseUrl' => 'https://api.test',
+            'handler' => function (string $method, string $url) use (&$urls) {
+                $urls[] = $url;
+                return ['status' => 200, 'headers' => [], 'body' => '{"data":[]}'];
+            },
+        ]);
+        $client->contacts->list(['email_check_pending' => true]);
+        $client->contacts->list(['email_check_pending' => false, 'limit' => 5]);
+        $this->assertStringEndsWith('?email_check_pending=true', $urls[0]);
+        $this->assertStringEndsWith('?email_check_pending=false&limit=5', $urls[1]);
     }
 
     public function testMapsNon2xxToTypedError(): void
@@ -199,6 +217,18 @@ final class SdkTest extends TestCase
         $this->assertSame('email.delivered', $event['type']);
         $this->expectException(WebhookVerificationError::class);
         verifyWebhook($body, self::SECRET, $headers('v2,0+/GSmvt3iOjDLxc/D/1BZ4Da3gbNR4VyGP0fGMmE3I='), 10_000_000_000);
+    }
+
+    public function testWebhookEventsGivesAListForBothFormats(): void
+    {
+        $one = ['type' => 'email.delivered', 'event_id' => 'e1'];
+        $two = ['type' => 'email.bounced', 'event_id' => 'e2'];
+        $this->assertSame([$one, $two], webhookEvents(['batch_id' => 'b1', 'events' => [$one, $two]]));
+        $this->assertSame([], webhookEvents(['batch_id' => 'b1', 'events' => []]));
+        $this->assertSame([$one], webhookEvents($one));
+        // A single event that happens to have an "events" key is still one event.
+        $custom = ['type' => 'order.placed', 'events' => [1, 2]];
+        $this->assertSame([$custom], webhookEvents($custom));
     }
 
     public function testClientWebhooksVerifyAlias(): void
@@ -385,5 +415,69 @@ final class SdkTest extends TestCase
         $sender = new Client(['apiKey' => $key, 'baseUrl' => 'https://api.test', 'handler' => $handler]);
         $sender->email->send(['from' => 'a@test.com', 'to' => 'b@test.com', 'html' => '<p>hi</p>']);
         $this->assertContains('Authorization: Bearer ' . $key, $seen);
+    }
+
+    // Each call's route, and a word this version doesn't know, handed on as text.
+    public function testContactChecks(): void
+    {
+        $seen = [];
+        $client = new Client([
+            'apiKey' => 'test_key',
+            'baseUrl' => 'https://api.test',
+            'handler' => function (string $method, string $url, array $headers, ?string $body) use (&$seen) {
+                $seen[] = $method . ' ' . str_replace('https://api.test/api/v1', '', $url);
+                return ['status' => 200, 'headers' => [], 'body' => json_encode(['id' => 'chk_1', 'email_check' => ['state' => 'a_new_state', 'coverage' => 'a_new_coverage']])];
+            },
+        ]);
+        $checked = $client->contacts->checkEmail(['email' => 'a@b.com', 'deep_check' => true]);
+        $this->assertNull($checked->error);
+        $this->assertSame(['state' => 'a_new_state', 'coverage' => 'a_new_coverage'], $checked->data['email_check']);
+        $client->contacts->cancelEmailCheck('con_1');
+        $client->contacts->checks->create(['all' => true]);
+        $client->contacts->checks->start('chk_1');
+        $client->contacts->checks->get('chk_1');
+        $client->contacts->checks->list(['limit' => 5]);
+        $client->contacts->checks->cancel('chk_1');
+        $this->assertSame([
+            'POST /contacts/check-email',
+            'POST /contacts/con_1/email-check/cancel',
+            'POST /contacts/checks',
+            'POST /contacts/checks/chk_1/start',
+            'GET /contacts/checks/chk_1',
+            'GET /contacts/checks?limit=5',
+            'POST /contacts/checks/chk_1/cancel',
+        ], $seen);
+    }
+
+    public function testTakesALineBreakOrSpacesOffTheEndsOfAKey(): void
+    {
+        foreach (["up_FAKEKEY\n", "up_FAKEKEY\r\n", "  up_FAKEKEY\t"] as $key) {
+            $seen = [];
+            $client = new Client([
+                'apiKey' => $key,
+                'baseUrl' => 'https://api.test',
+                'handler' => function (string $method, string $url, array $headers, ?string $body) use (&$seen) {
+                    $seen = $headers;
+                    return ['status' => 200, 'headers' => [], 'body' => '{}'];
+                },
+            ]);
+            $this->assertNull($client->usage->get()->error);
+            $this->assertContains('Authorization: Bearer up_FAKEKEY', $seen);
+        }
+    }
+
+    public function testA2xxThatIsNotJsonIsAnErrorAndAnEmptyOneIsNot(): void
+    {
+        $answer = fn (string $text) => (new Client([
+            'apiKey' => 'test_key',
+            'baseUrl' => 'https://api.test',
+            'handler' => fn () => ['status' => 200, 'headers' => [], 'body' => $text],
+        ]))->usage->get();
+
+        $page = $answer('<html>Sign in to the network</html>');
+        $this->assertNull($page->data);
+        $this->assertSame('invalid_response', $page->error->code);
+        $this->assertSame(200, $page->error->status);
+        $this->assertNull($answer('')->error);
     }
 }

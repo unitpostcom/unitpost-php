@@ -9,6 +9,23 @@ change that bumps the version (docs/sdk/RELEASING.md).
 
 ## Unreleased
 
+## 0.13.0
+
+- Docs: a workspace has one brand. `brandKits->create($body)` names it while it is empty and is a `403 limit_reached` once it is set up; `brandKits->import($body)` without a `brand_kit_id` is a `409` then.
+- Added: the attribution settings read takes `expand: "choices"` for the reporting currencies and the custom events a conversion can count.
+- Docs: the revenue report takes `grain` (`day`, `week`, `month`) with `tz` for a `series` of the period, and `top_limit` (1–100) for longer top lists.
+- Docs: `integrations->deliveries->list` also filters by `topic`, `contact_id`, `order_id`, `received_after` and `received_before`; each delivery carries `order_id`.
+- Added: `Unitpost\webhookEvents($payload)` returns a verified delivery's events as a list, for an endpoint that gets one event per request and for a batched one (`{ batch_id, events }`, created with `batched: true`).
+- Added: `contactFields->get($id, ['expand' => 'used_in'])` also returns `used_in`: every template, unsent campaign and automation that reads the field. It needs `templates:read`, `campaigns:read` and `automations:read` besides `contacts:read`.
+- Added: `email->deliverability->get(['domain_id' => ...])`: how one sending domain's mail is arriving, with its score, what to do first, each mail provider and how many emails it can safely send today (advice, nothing is refused above it). `email->deliverability->warmup->update($body)` turns the domain's warmup on or off, and `email->deliverability->todos->update($body)` hides one of its to-dos for a while or brings it back. In beta: fields may be added, none is removed without notice.
+- Added: `email->deliverability->leaveOut->get()` reads whom your marketing leaves out because of the address (typos, temporary inboxes, a mail provider for a while), and `email->deliverability->leaveOut->update($body)` changes it; `dry_run` only counts. `email->deliverability->providers->get('gmail')` reads one mail provider in detail, and `contacts->keepAddress($id, ['keep' => true])` sends marketing to one contact in spite of what its checks found. `email->deliverability->gmail->update($body)` says a domain was shared with us in Google Postmaster Tools, so its numbers are read. In beta: fields may be added, none is removed without notice.
+- Added: `email->campaigns->send($id, ['pace' => ...])` sends one campaign over several days: `['mode' => 'safe']`, `['mode' => 'fixed', 'per_day' => 500]`, or days of your own with `['mode' => 'custom', 'parts' => [...]]`. `email->campaigns->validate($id, ['pace' => ...])` shows the days first, `email->campaigns->listParts($id)` lists the parts with their `stats`, and `email->campaigns->changePace($id, $pace)` changes the ones that still wait (`['mode' => 'all']` sends to everybody who still waits, now).
+- Added: `email->campaigns->changeTemplate($id, $body)` gives everybody who still waits for such a campaign, or for a paused one, another template, subject or preview text; `email->campaigns->listTemplates($id)` lists the templates it went out with, and which part used which. `email->campaigns->getFollowUp($id)` says how many people joined the segment since, and `email->campaigns->createFollowUp($id)` makes a sent or canceled campaign's follow-up: a draft that skips everyone it reached.
+- Added: `contacts->checkEmail(['email' => ..., 'deep_check' => true])` checks whether an email address is real; `contacts->cancelEmailCheck($id)` stops a contact's check. `contacts->checks` checks many contacts: `create()`, `start()`, `get()`, `list()`, `listAll()`, `cancel()`. Create counts and prices it for free, start runs it and costs money. `contacts->create()` and `contacts->update()` take `deep_check`.
+- Fixed: an API key with a line break or a space at its ends, common when it comes from a file or a Windows `.env`, works.
+- Fixed: a boolean filter, such as `['email_check_pending' => true]` on `contacts->list`, is sent as `true` or `false`. It was sent as `1` or `0`, which the API refuses.
+- Fixed: a `2xx` that is not JSON (a proxy's page, for example) is an error, `invalid_response`. It returned no data and no error, which read as a success.
+
 ## 0.12.0
 
 - Added: `sms->campaigns->stats($id)` and `sms->campaigns->listStats($ids)`: an SMS campaign's results, or those of up to 100 campaigns at once: texts sent, delivered and failed, recipients skipped, texts held by quiet hours, tracked-link taps, segments billed, the delivery and click rates, and revenue.
