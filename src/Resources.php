@@ -2351,7 +2351,13 @@ final class Topics extends Resource
 
 final class Campaigns extends Resource
 {
-    /** @param array<string, mixed> $params */
+    /**
+     * Campaigns, newest first.
+     *
+     * @param array<string, mixed> $params `status` (one or more, comma-separated:
+     *   `draft`, `scheduled`, `sending`, `paused`, `sent`, `canceled`, `failed`),
+     *   `archived`, `topic_id`, `segment_id`, `limit`, `after`, `before`.
+     */
     public function list(array $params = []): Result
     {
         return $this->http->request("GET", "/email/campaigns", $params);
@@ -2704,6 +2710,17 @@ final class Templates extends Resource
     public function listVersions(string $id, array $params = []): Result
     {
         return $this->http->request("GET", "/email/templates/" . enc($id) . "/versions", $params);
+    }
+
+    /**
+     * One version with its subject and body, to read before `restoreVersion`
+     * puts it back: on a published template a restore is live at once. The body
+     * is in `html`, and in `tsx` or `text` by the version's editor.
+     */
+    public function getVersion(string $id, int $version): Result
+    {
+        $v = (string) $version;
+        return $this->http->request("GET", "/email/templates/" . enc($id) . "/versions/" . enc($v));
     }
 
     /**

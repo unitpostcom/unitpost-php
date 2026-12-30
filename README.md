@@ -140,19 +140,27 @@ The CLI does the same: `unitpost automations create --body @automation.json`, `u
 
 US toll-free, 10DLC and Canadian numbers take replies (`two_way` is true on `$unitpost->sms->numbers()`). Subscribe a webhook to `sms.received`, skip STOP and texts Unitpost already answered, read the conversation with `participant`, and answer without `from` so the reply leaves from the number they texted.
 
+New endpoints get their events in batches, `{ batch_id, events }` with up to 100 events a request, unless you create them with `batched: false`. `webhookEvents` gives a verified request's events as a list for either format.
+
 ```php
 use Unitpost\Client;
+use function Unitpost\webhookEvents;
 
 $unitpost = new Client(); // reads UNITPOST_API_KEY
 
 // Your webhook endpoint, subscribed to sms.received. Pass the RAW body.
 function onWebhook(Client $unitpost, string $rawBody, array $headers): void
 {
-    $event = $unitpost->webhooks->verify($rawBody, getenv('UNITPOST_WEBHOOK_SECRET'), $headers); // whsec_…
-    if ($event['type'] !== 'sms.received') {
-        return;
+    $payload = $unitpost->webhooks->verify($rawBody, getenv('UNITPOST_WEBHOOK_SECRET'), $headers); // whsec_…
+    foreach (webhookEvents($payload) as $event) {
+        if ($event['type'] === 'sms.received') {
+            answerText($unitpost, $event['data']);
+        }
     }
-    $reply = $event['data'];
+}
+
+function answerText(Client $unitpost, array $reply): void
+{
     if ($reply['keyword'] === 'OPT_OUT' || $reply['auto_replied']) {
         return; // STOP, or already answered
     }
